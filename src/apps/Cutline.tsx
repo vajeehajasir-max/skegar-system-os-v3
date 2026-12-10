@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { Export, Pause, Play, Scissors } from 'lucide-react';
+import { Share as Export, Pause, Play, Scissors } from 'lucide-react';
 import { sound } from '../os/sound';
 import { useOS } from '../os/store';
 import { Toolbar, TBtn } from '../os/ui';
