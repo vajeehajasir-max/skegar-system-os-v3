@@ -18,26 +18,55 @@ img { -webkit-user-drag: none; }
 .scrollbar-hide { scrollbar-width: none; }
 
 .glass {
-  background: rgba(255,255,255,0.07);
-  backdrop-filter: blur(28px) saturate(1.4);
-  -webkit-backdrop-filter: blur(28px) saturate(1.4);
-  border: 1px solid rgba(255,255,255,0.12);
+  background: rgba(255,255,255,0.08);
+  backdrop-filter: blur(28px) saturate(1.5);
+  -webkit-backdrop-filter: blur(28px) saturate(1.5);
+  border: 1px solid rgba(255,255,255,0.14);
 }
 .glass-dark {
-  background: rgba(8,8,10,0.6);
-  backdrop-filter: blur(32px) saturate(1.3);
-  -webkit-backdrop-filter: blur(32px) saturate(1.3);
-  border: 1px solid rgba(255,255,255,0.09);
+  background: rgba(10,10,14,0.72);
+  backdrop-filter: blur(36px) saturate(1.4);
+  -webkit-backdrop-filter: blur(36px) saturate(1.4);
+  border: 1px solid rgba(255,255,255,0.11);
 }
 .squircle { border-radius: 24%; }
 
 @keyframes wiggle { 0%,100% { transform: rotate(-1.7deg); } 50% { transform: rotate(1.7deg); } }
 .wiggle { animation: wiggle .26s ease-in-out infinite; transform-origin: center; }
 
-@keyframes springPop { 0% { transform: scale(.3); opacity: 0; } 60% { transform: scale(1.14); } 100% { transform: scale(1); opacity: 1; } }
-.spring-pop { animation: springPop .55s cubic-bezier(.2,1.4,.4,1) both; }
+@keyframes springPop {
+  0% { transform: scale(0.72) translateY(18px); opacity: 0; }
+  65% { transform: scale(1.03) translateY(-2px); opacity: 1; }
+  100% { transform: scale(1) translateY(0); opacity: 1; }
+}
+.spring-pop { animation: springPop 0.44s cubic-bezier(0.22, 1.35, 0.36, 1) both; }
 
-@keyframes ringPulse { 0% { box-shadow: 0 0 0 0 rgba(230,0,38,.65); } 70% { box-shadow: 0 0 0 16px rgba(230,0,38,0); } 100% { box-shadow: 0 0 0 0 rgba(230,0,38,0); } }
+@keyframes appLaunchSpring {
+  0% { transform: scale(0.84) translateY(28px); opacity: 0; border-radius: 42px; }
+  68% { transform: scale(1.008) translateY(-2px); opacity: 1; border-radius: 16px; }
+  100% { transform: scale(1) translateY(0); opacity: 1; border-radius: 0px; }
+}
+.app-launch-spring { animation: appLaunchSpring 0.46s cubic-bezier(0.22, 1.32, 0.36, 1) both; }
+
+@keyframes pillDropSpring {
+  0% { transform: translate(-50%, -22px) scale(0.78); opacity: 0; }
+  65% { transform: translate(-50%, 3px) scale(1.02); opacity: 1; }
+  100% { transform: translate(-50%, 0) scale(1); opacity: 1; }
+}
+.pill-drop-spring { animation: pillDropSpring 0.48s cubic-bezier(0.22, 1.4, 0.36, 1) both; }
+
+@keyframes sheetSpring {
+  0% { transform: translateY(-18px) scale(0.95); opacity: 0; }
+  70% { transform: translateY(2px) scale(1.005); opacity: 1; }
+  100% { transform: translateY(0) scale(1); opacity: 1; }
+}
+.sheet-spring { animation: sheetSpring 0.38s cubic-bezier(0.22, 1.3, 0.36, 1) both; }
+
+@keyframes ringPulse {
+  0% { box-shadow: 0 0 0 0 rgba(230,0,38,.7); }
+  70% { box-shadow: 0 0 0 16px rgba(230,0,38,0); }
+  100% { box-shadow: 0 0 0 0 rgba(230,0,38,0); }
+}
 .ring-pulse { animation: ringPulse 1.6s ease-out infinite; }
 
 @keyframes auroraShift {
@@ -57,10 +86,12 @@ img { -webkit-user-drag: none; }
 @keyframes typingBounce { 0%,60%,100% { transform: translateY(0); } 30% { transform: translateY(-4px); } }
 .typing-dot { animation: typingBounce 1.1s ease-in-out infinite; }
 
-@keyframes windowIn { 0% { transform: scale(.88); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
-.window-in { animation: windowIn .3s cubic-bezier(.2,1.3,.4,1); }
+@keyframes windowIn {
+  0% { transform: scale(0.86) translateY(14px); opacity: 0; }
+  68% { transform: scale(1.015) translateY(-1px); opacity: 1; }
+  100% { transform: scale(1) translateY(0); opacity: 1; }
+}
+.window-in { animation: windowIn 0.36s cubic-bezier(0.22, 1.35, 0.36, 1) both; }
 
-@keyframes fadeUp { 0% { transform: translateY(24px); opacity: 0; } 100% { transform: none; opacity: 1; } }
-.fade-up { animation: fadeUp .45s cubic-bezier(.2,1,.4,1) both; }
-
-@keyframes scanline { 0% { transform: translateY(-100%); } 100% { transform: translateY(100%); } }
+@keyframes fadeUp { 0% { transform: translateY(20px); opacity: 0; } 100% { transform: none; opacity: 1; } }
+.fade-up { animation: fadeUp .4s cubic-bezier(0.22, 1.25, 0.36, 1) both; }
