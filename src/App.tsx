@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ExternalLink, Cpu, Terminal, ShieldCheck, ArrowUpRight,
   Layers, X, Lock, Smartphone, Folder,
@@ -15,6 +15,7 @@ import { Wallpaper } from './shell/Wallpaper';
 import { WelcomeScreen } from './shell/WelcomeScreen';
 import { getActiveSession } from './os/firebase';
 import { sound } from './os/sound';
+import type { AppId } from './os/types';
 
 import { Rotary } from './apps/Rotary';
 import { Shutter } from './apps/Shutter';
@@ -83,7 +84,7 @@ function RealThirdPartyLauncher({ id }: { id: string }) {
   const cat = byId(id);
   const spec = REAL_APPS[id] || {
     name: cat?.name || id.charAt(0).toUpperCase() + id.slice(1),
-    publisher: cat?.pub || 'Official Publisher',
+    publisher: cat?.publisher || 'Official Publisher',
     url: `https://google.com{encodeURIComponent(cat?.name || id)}`,
     linuxCmd: id.toLowerCase(),
     embeddable: false,
@@ -221,8 +222,16 @@ function SkegarShell() {
   const [recentApps, setRecentApps] = useState<string[]>([]);
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number } | null>(null);
+  const [launchOrigin, setLaunchOrigin] = useState<{ x: number; y: number }>({ x: 500, y: 400 });
 
-  // Track running apps in Tablet mode so they persist in Multitasking App Switcher
+  const [dragLift, setDragLift] = useState(0);
+  const gestureRef = useRef<{ startY: number; moved: boolean } | null>(null);
+
+  const handleLaunchApp = (id: AppId, origin?: { x: number; y: number }) => {
+    if (origin) setLaunchOrigin(origin);
+    setOpenApp(id);
+  };
+
   useEffect(() => {
     if (!openApp) return;
     setRecentApps(prev => [openApp, ...prev.filter(id => id !== openApp)]);
@@ -270,6 +279,10 @@ function SkegarShell() {
   }, [openApp, mode, setOpenApp, setWindows]);
 
   const brightnessFilter = `brightness(${Math.max(0.35, settings.brightness / 100)})`;
+  const tabletAppVisible = mode === 'tablet' && Boolean(openApp) && !switcherOpen;
+
+  const liveScale = dragLift > 0 ? Math.max(0.68, 1 - dragLift / 550) : 1;
+  const liveRadius = dragLift > 0 ? Math.min(38, dragLift / 4) : 0;
 
   return (
     <div
@@ -293,37 +306,65 @@ function SkegarShell() {
       {booted && !locked && (
         <>
           <StatusBar onOpenSwitcher={() => setSwitcherOpen(true)} />
-          <HomeScreen />
+          <HomeScreen onLaunchApp={handleLaunchApp} dimmed={tabletAppVisible || switcherOpen} />
 
-          {/* Tablet Fullscreen Active App with Spring Launch & Live Background Persistence */}
+          {/* Tablet Fullscreen Active App with Icon-Origin Spring & Live Swipe-Up Gesture */}
           {mode === 'tablet' && recentApps.map(appId => {
             const isActive = openApp === appId && !switcherOpen;
             return (
               <div
                 key={appId}
-                className={`fixed inset-0 z-[5000] bg-[#08080C] flex flex-col pt-8 pb-6 ${
+                style={{
+                  transformOrigin: `${launchOrigin.x}px ${launchOrigin.y}px`,
+                  transform: dragLift > 0 && isActive ? `translateY(${-dragLift * 0.45}px) scale(${liveScale})` : undefined,
+                  borderRadius: dragLift > 0 && isActive ? `${liveRadius}px` : undefined,
+                  transition: dragLift > 0 ? 'none' : undefined,
+                }}
+                className={`fixed inset-0 z-[5000] bg-[#08080C] flex flex-col pt-8 pb-6 overflow-hidden shadow-2xl ${
                   isActive ? 'app-launch-spring pointer-events-auto' : 'hidden pointer-events-none'
                 }`}
               >
                 <div className="flex-1 min-h-0 overflow-y-auto">{renderAppContent(appId)}</div>
 
-                {/* Bottom OS Gesture Bar: Tap to go Home, or tap Switcher Pill */}
-                <div className="fixed bottom-1.5 inset-x-0 z-[5200] flex items-center justify-center gap-3 pointer-events-none">
-                  <button
-                    onClick={() => {
+                {/* Interactive Swipe-Up Home Gesture Bar */}
+                <div
+                  style={{ touchAction: 'none' }}
+                  onPointerDown={e => {
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                    gestureRef.current = { startY: e.clientY, moved: false };
+                  }}
+                  onPointerMove={e => {
+                    if (!gestureRef.current) return;
+                    const dy = Math.max(0, gestureRef.current.startY - e.clientY);
+                    if (dy > 6) gestureRef.current.moved = true;
+                    setDragLift(dy);
+                  }}
+                  onPointerUp={() => {
+                    if (!gestureRef.current) return;
+                    const lifted = dragLift;
+                    const wasDragged = gestureRef.current.moved;
+                    gestureRef.current = null;
+                    setDragLift(0);
+
+                    if (!wasDragged || lifted > 130) {
                       sound.click();
                       setOpenApp(null);
-                    }}
-                    aria-label="Home"
-                    className="pointer-events-auto w-36 h-1.5 rounded-full bg-white/65 hover:bg-white hover:scale-x-105 active:scale-95 transition-all"
-                  />
+                    } else if (lifted > 45) {
+                      sound.pop();
+                      setSwitcherOpen(true);
+                    }
+                  }}
+                  className="fixed bottom-0 inset-x-0 h-8 z-[5200] flex items-center justify-center gap-3 cursor-grab active:cursor-grabbing"
+                >
+                  <div className="w-36 h-1.5 rounded-full bg-white/70 hover:bg-white hover:scale-x-105 transition-transform" />
                   {recentApps.length > 0 && (
                     <button
-                      onClick={() => {
+                      onClick={e => {
+                        e.stopPropagation();
                         sound.pop();
                         setSwitcherOpen(true);
                       }}
-                      className="pointer-events-auto px-2.5 py-0.5 rounded-full bg-white/15 backdrop-blur-xl border border-white/20 text-[10px] font-semibold text-white/85 hover:bg-white/25 transition flex items-center gap-1"
+                      className="px-2.5 py-0.5 rounded-full bg-white/15 backdrop-blur-xl border border-white/20 text-[10px] font-semibold text-white/85 hover:bg-white/25 transition flex items-center gap-1"
                     >
                       <Layers size={10} /> {recentApps.length}
                     </button>
@@ -337,7 +378,7 @@ function SkegarShell() {
           {mode === 'tablet' && switcherOpen && (
             <div
               onClick={() => setSwitcherOpen(false)}
-              className="fixed inset-0 z-[5500] bg-black/75 backdrop-blur-2xl flex flex-col justify-between p-6 pt-14"
+              className="fixed inset-0 z-[5500] bg-black/70 backdrop-blur-2xl flex flex-col justify-between p-6 pt-14"
             >
               <div className="flex items-center justify-between max-w-4xl w-full mx-auto">
                 <span className="font-display text-lg font-bold text-white flex items-center gap-2">
