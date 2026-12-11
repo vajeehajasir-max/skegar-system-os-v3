@@ -31,13 +31,17 @@ export interface Settings {
 export interface Photo {
   id: string;
   dataUrl: string;
+  url?: string;
+  title?: string;
+  filter?: string;
+  mode?: string;
   iso: number;
   shutter: string;
   fStop: string;
   createdAt: number;
 }
 
-export type FileKind = 'blend' | 'glb' | 'timeline' | 'image' | 'asset' | 'doc' | 'audio';
+export type FileKind = 'blend' | 'glb' | 'timeline' | 'image' | 'asset' | 'doc' | 'audio' | 'video';
 
 export interface StashFile {
   id: string;
@@ -46,10 +50,17 @@ export interface StashFile {
   folder: 'onmy' | 'cloud' | 'trash';
   size: string;
   color: string;
+  dataUrl?: string;
+  content?: string;
+  sourceApp?: string;
   createdAt: number;
 }
 
-export interface MsgAttachment { type: 'photo' | 'model'; name: string; }
+export interface MsgAttachment {
+  type: 'photo' | 'model' | 'file';
+  name: string;
+  dataUrl?: string;
+}
 
 export interface Message {
   id: string;
@@ -60,6 +71,7 @@ export interface Message {
   replyToId?: string;
   effect?: 'slam' | 'gentle' | 'ink' | 'pulse';
   audioSeconds?: number;
+  audioUrl?: string;
   kind: 'encrypted' | 'sms';
   attachment?: MsgAttachment;
 }
@@ -83,6 +95,8 @@ export interface RendreModel {
   rating: number;
   includeBg: boolean;
   source: string;
+  shape?: 'cube' | 'icosphere' | 'torus' | 'rover';
+  sourceImage?: string;
   reviews: RendreReview[];
   mods: RendreMod[];
   mine?: boolean;
