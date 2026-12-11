@@ -272,7 +272,7 @@ function SkegarShell() {
           {/* Tablet Fullscreen Active App */}
           {mode === 'tablet' && openApp && (
             <div className="fixed inset-0 z-[5000] bg-black flex flex-col pt-8 pb-6 window-in">
-              <div className="flex-1 min-h-0 overflow-hidden">{renderAppContent(openApp)}</div>
+              <div className="flex-1 min-h-0 overflow-y-auto">{renderAppContent(openApp)}</div>
               <button
                 onClick={() => setOpenApp(null)}
                 aria-label="Home"
