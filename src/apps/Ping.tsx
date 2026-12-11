@@ -4,9 +4,10 @@ import {
   Camera,
   Check,
   Cpu,
+  Download,
+  FileText,
   Mic,
   Phone,
-  Play,
   Plus,
   Search,
   Send,
@@ -49,13 +50,13 @@ function generateDepotWeeklyAIReply(question: string, linuxConnected: boolean): 
     return `**Linux Kernel & System Status (${linuxConnected ? 'Connected to SkEGAR Linux Bridge' : 'Ready for Linux Hardware'}):**\n• Current LTS release is **Linux 6.18 LTS** with **Mesa 25.3** Vulkan drivers.\n• It reduces Wayland compositor latency for your **Tablet-to-Desktop Morph** and improves GPU scheduling for Blender Cycles and Unreal Engine 5.\n• Once booted on your Lenovo IdeaPad or custom SBC, run \`sudo apt update && sudo apt upgrade\` (or tap **Update All** in Depot) to pull these packages automatically.`;
   }
   if (q.includes('blender')) {
-    return `**Blender Linux Release Notes:**\n• **Blender 5.0 (Official Linux x86_64)** is verified in Depot.\n• Includes Vulkan viewport backend improvements, faster EEVEE Next shadow rendering, and direct \`.glb\` / \`.blend\` sync with **Rendre** and **Stash**.`;
+    return `**Blender Linux Release Notes:**\n• **Blender 5.0 (Official Linux x86_64)** is verified in Depot.\n• Includes Vulkan viewport backend improvements, faster EEVEE Next shadow rendering, and direct \`.glb\` / \`.obj\` sync with **Rendre** and **Stash**.`;
   }
   if (q.includes('unreal') || q.includes('ue5') || q.includes('game')) {
-    return `**Unreal Engine 5 Linux Release Notes:**\n• **Unreal Engine 5.7 (Official Linux Binary)** supports native Vulkan SM6, Lumen global illumination, and Nanite on AMD Radeon / Intel Arc GPUs.\n• Requires an **x86_64** CPU (like your Lenovo IdeaPad or Framework/LattePanda board) and at least 16GB RAM.`;
+    return `**Unreal Engine 5 Linux Release Notes:**\n• **Unreal Engine 5.7 (Official Linux Binary)** supports native Vulkan SM6, Lumen global illumination, and Nanite on AMD Radeon / Intel Arc GPUs.\n• Requires an **x86_64** CPU and at least 16GB RAM.`;
   }
   if (q.includes('install') || q.includes('update') || q.includes('how')) {
-    return `**How Depot Weekly Updates Work:**\n• When **SkEGAR SYSTEM** is connected to Linux (${linuxConnected ? 'currently active' : 'connect via your Lenovo IdeaPad or Linux Kiosk'}), Depot Weekly monitors \`apt\`, \`flatpak\`, and official GitHub releases.\n• Ask me about **Linux Kernel**, **Mesa GPU drivers**, **Blender**, **Unreal Engine**, or **Wayland docking** anytime!`;
+    return `**How Depot Weekly Updates Work:**\n• When **SkEGAR SYSTEM** is connected to Linux (${linuxConnected ? 'currently active' : 'connect via your Linux Host'}), Depot Weekly monitors \`apt\`, \`flatpak\`, and official GitHub releases.\n• Ask me about **Linux Kernel**, **Mesa GPU drivers**, **Blender**, **Unreal Engine**, or **Wayland docking** anytime!`;
   }
   return `**Depot Weekly AI Summary:**\nI checked the latest **SkEGAR Linux & Workstation** release channel:\n1. **Linux Kernel 6.18 LTS** — Lower touchscreen & Vulkan latency.\n2. **Mesa 25.3** — Faster 3D viewport performance on Intel/AMD GPUs.\n3. **Blender 5.0 & UE 5.7** — Verified native Linux builds ready in Depot.\n\nAsk me anything specific about any of these updates!`;
 }
@@ -72,7 +73,8 @@ export function Ping() {
     pushNotif,
     photos,
     models,
-    settings,
+    files,
+    addFile,
     skegarAddress,
   } = useOS();
 
@@ -81,7 +83,6 @@ export function Ping() {
     (window as unknown as { skegarHardware?: { isNativeLinux?: boolean } }).skegarHardware?.isNativeLinux,
   );
 
-  // Ensure Depot Weekly AI channel exists
   useEffect(() => {
     setConversations(prev => {
       if (prev.some(c => c.id === 'depot-weekly-ai')) return prev;
@@ -119,6 +120,8 @@ export function Ping() {
   const [recording, setRecording] = useState(false);
   const [aiTyping, setAiTyping] = useState(false);
   const recSecs = useRef(0);
+  const mediaRecRef = useRef<MediaRecorder | null>(null);
+  const audioChunksRef = useRef<BlobPart[]>([]);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const sel = conversations.find(c => c.id === selId) || null;
@@ -173,7 +176,7 @@ export function Ping() {
   const send = (effect?: Message['effect'], attachment?: Message['attachment']) => {
     if (!sel || (!draft.trim() && !attachment)) return;
     sound.send();
-    const textOut = draft.trim();
+    const textOut = draft.trim() || (attachment ? `Shared ${attachment.name}` : '');
     const m: Message = {
       id: Math.random().toString(36).slice(2),
       from: 'me',
@@ -190,7 +193,6 @@ export function Ping() {
     setDraft('');
     setReplyTo(null);
 
-    // Save to real persistent cloud thread if messaging another @skegar.one account
     if (sel.id.startsWith('user_') && session) {
       const targetHandle = sel.id.replace('user_', '');
       sendCloudMessage({
@@ -201,7 +203,6 @@ export function Ping() {
       });
     }
 
-    // If messaging Depot Weekly AI, generate a real contextual Linux update answer
     if (sel.id === 'depot-weekly-ai') {
       setAiTyping(true);
       setTimeout(() => {
@@ -222,7 +223,7 @@ export function Ping() {
             },
           ],
         }));
-      }, 850);
+      }, 750);
     }
   };
 
@@ -251,27 +252,78 @@ export function Ping() {
     pushNotif({ app: 'Rotary', title: 'Rotary', body: `Audio call with ${sel?.name ?? 'contact'} connected` });
   };
 
-  const record = () => {
+  // Real Microphone Audio Recording for Voice Notes
+  const record = async () => {
     if (recording) {
       setRecording(false);
-      if (!sel || recSecs.current < 1) return;
-      const secs = recSecs.current;
-      recSecs.current = 0;
-      patch(sel.id, c => ({
-        ...c,
-        messages: [
-          ...c.messages,
-          { id: Math.random().toString(36).slice(2), from: 'me', text: '', at: Date.now(), reactions: [], kind: 'encrypted', audioSeconds: secs },
-        ],
-      }));
-      sound.send();
-    } else {
-      setRecording(true);
-      recSecs.current = 0;
-      const t = setInterval(() => recSecs.current++, 1000);
-      (window as unknown as { __rec?: number }).__rec = t as unknown as number;
-      sound.click();
+      if (mediaRecRef.current && mediaRecRef.current.state !== 'inactive') {
+        mediaRecRef.current.stop();
+      }
+      return;
     }
+
+    if (!sel) return;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const rec = new MediaRecorder(stream);
+      audioChunksRef.current = [];
+      recSecs.current = 0;
+      const timer = setInterval(() => recSecs.current++, 1000);
+
+      rec.ondataavailable = e => {
+        if (e.data.size > 0) audioChunksRef.current.push(e.data);
+      };
+      rec.onstop = () => {
+        clearInterval(timer);
+        stream.getTracks().forEach(t => t.stop());
+        const secs = Math.max(1, recSecs.current);
+        const blob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
+        const reader = new FileReader();
+        reader.onload = () => {
+          const audioUrl = String(reader.result || '');
+          patch(sel.id, c => ({
+            ...c,
+            messages: [
+              ...c.messages,
+              {
+                id: Math.random().toString(36).slice(2),
+                from: 'me',
+                text: '',
+                at: Date.now(),
+                reactions: [],
+                kind: 'encrypted',
+                audioSeconds: secs,
+                audioUrl,
+              },
+            ],
+          }));
+          sound.send();
+        };
+        reader.readAsDataURL(blob);
+      };
+      mediaRecRef.current = rec;
+      rec.start();
+      setRecording(true);
+      sound.click();
+    } catch {
+      pushNotif({ app: 'Ping', title: 'Microphone Unavailable', body: 'Allow microphone permission to send voice notes.' });
+    }
+  };
+
+  const saveAttachmentToStash = (att: NonNullable<Message['attachment']>) => {
+    addFile({
+      id: 'att_' + Math.random().toString(36).slice(2, 8),
+      name: att.name,
+      kind: att.type === 'photo' ? 'image' : att.type === 'model' ? 'glb' : 'asset',
+      folder: 'onmy',
+      size: '1.2 MB',
+      color: '#FF1E42',
+      dataUrl: att.dataUrl,
+      sourceApp: 'Ping Share',
+      createdAt: Date.now(),
+    });
+    sound.pop();
+    pushNotif({ app: 'Stash', title: 'Saved from Ping', body: `${att.name} added to Stash` });
   };
 
   const bridgeBadge =
@@ -324,14 +376,14 @@ export function Ping() {
                   {c.unread > 0 && <span className="w-2 h-2 rounded-full bg-[#FF1E42] shrink-0" />}
                 </span>
                 <span className="block text-xs text-white/50 truncate">
-                  {c.messages[c.messages.length - 1]?.text || 'No messages yet'}
+                  {c.messages[c.messages.length - 1]?.text || (c.messages[c.messages.length - 1]?.audioSeconds ? 'Voice note' : 'No messages yet')}
                 </span>
               </span>
             </button>
           ))}
         </div>
 
-        {/* Bottom Action Bar: "+" New Chat Button + "Depot Weekly" AI Button right next to it */}
+        {/* Bottom Action Bar */}
         <div className="p-3 border-t border-white/10 bg-black/30 flex items-center gap-2">
           <button
             onClick={() => setShowNewChat(true)}
@@ -404,25 +456,52 @@ export function Ping() {
               <div className="h-full flex flex-col items-center justify-center text-center text-white/45 text-xs space-y-1">
                 <Sparkles size={20} className="text-[#FF4D6A] mb-1" />
                 <div>Start of your encrypted conversation with {sel.name}</div>
-                <div className="text-[11px]">Messages sync across your @skegar.one ID & {session?.pingBridge === 'whatsapp' ? 'WhatsApp' : 'iMessage'} bridge.</div>
+                <div className="text-[11px]">Share real Shutter photos, Rendre 3D builds, Stash files, or voice notes.</div>
               </div>
             )}
 
             {sel.messages.map(m => {
               const mine = m.from === 'me';
+              const fxClass =
+                m.effect === 'slam' ? 'fx-slam'
+                : m.effect === 'gentle' ? 'fx-gentle'
+                : m.effect === 'pulse' ? 'fx-pulse'
+                : '';
+
               return (
                 <div key={m.id} className={`flex flex-col ${mine ? 'items-end' : 'items-start'}`}>
                   <div
-                    className={`group relative max-w-[78%] rounded-2xl px-3.5 py-2.5 text-xs sm:text-sm whitespace-pre-line leading-relaxed ${
+                    className={`group relative max-w-[78%] rounded-2xl px-3.5 py-2.5 text-xs sm:text-sm whitespace-pre-line leading-relaxed ${fxClass} ${
                       mine
                         ? 'bg-gradient-to-br from-[#E60026] to-[#B8001F] text-white rounded-br-sm shadow-lg'
                         : 'bg-white/[0.09] backdrop-blur-xl border border-white/10 text-white/95 rounded-bl-sm'
                     }`}
                   >
+                    {/* Rich Attachment Card (Real Photo / 3D Model / Stash File) */}
+                    {m.attachment && (
+                      <div className="mb-2 rounded-xl overflow-hidden bg-black/35 border border-white/15">
+                        {m.attachment.type === 'photo' && m.attachment.dataUrl && (
+                          <img src={m.attachment.dataUrl} alt={m.attachment.name} className="max-h-48 w-full object-cover" />
+                        )}
+                        <div className="px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                          <span className="truncate font-medium flex items-center gap-1.5">
+                            <FileText size={13} /> {m.attachment.name}
+                          </span>
+                          <button
+                            onClick={() => saveAttachmentToStash(m.attachment!)}
+                            className="px-2 py-0.5 rounded-lg bg-white/15 hover:bg-white/25 text-[10px] font-semibold flex items-center gap-1 shrink-0"
+                          >
+                            <Download size={10} /> Stash
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Real Playable Voice Note */}
                     {m.audioSeconds ? (
-                      <div className="flex items-center gap-2">
-                        <Play size={13} />
-                        <span>Voice note · {m.audioSeconds}s</span>
+                      <div className="space-y-1">
+                        <div className="text-[11px] opacity-85">Voice note · {m.audioSeconds}s</div>
+                        {m.audioUrl && <audio src={m.audioUrl} controls className="h-8 max-w-[220px]" />}
                       </div>
                     ) : (
                       m.text
@@ -480,8 +559,8 @@ export function Ping() {
           <div className="p-3 border-t border-white/10 bg-black/20 flex items-center gap-2">
             <button
               onClick={() => setShowShare(!showShare)}
-              className="w-9 h-9 rounded-full glass hover:bg-white/15 flex items-center justify-center shrink-0"
-              title="Share from Imagery or Rendre"
+              className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition ${showShare ? 'bg-[#E60026] text-white' : 'glass hover:bg-white/15'}`}
+              title="Attach real photos, 3D builds, or Stash files"
             >
               <Camera size={15} />
             </button>
@@ -501,7 +580,7 @@ export function Ping() {
               className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${
                 recording ? 'bg-red-600 animate-pulse' : 'glass hover:bg-white/15'
               }`}
-              title="Voice note"
+              title="Record real voice note"
             >
               <Mic size={15} />
             </button>
@@ -514,39 +593,64 @@ export function Ping() {
             </button>
           </div>
 
+          {/* Real Cross-App Attachment Tray */}
           {showShare && (
-            <div className="px-4 py-2.5 border-t border-white/10 bg-black/40 flex gap-2 overflow-x-auto text-xs">
-              <span className="text-white/50 py-1">Quick Attach:</span>
-              <button
-                onClick={() => {
-                  setDraft(d => (d ? `${d} [Shared 3D Build from Rendre]` : '[Shared 3D Build from Rendre]'));
-                  setShowShare(false);
-                }}
-                className="px-2.5 py-1 rounded-lg glass hover:bg-white/15"
-              >
-                Rendre 3D ({models.length})
-              </button>
-              <button
-                onClick={() => {
-                  setDraft(d => (d ? `${d} [Shared Photo from Imagery]` : '[Shared Photo from Imagery]'));
-                  setShowShare(false);
-                }}
-                className="px-2.5 py-1 rounded-lg glass hover:bg-white/15"
-              >
-                Imagery ({photos.length})
-              </button>
-              {EFFECTS.map(ef => (
-                <button
-                  key={ef}
-                  onClick={() => {
-                    send(ef);
-                    setShowShare(false);
-                  }}
-                  className="px-2.5 py-1 rounded-lg bg-[#E60026]/25 text-[#FF758F] capitalize"
-                >
-                  Send w/ {ef}
-                </button>
-              ))}
+            <div className="px-4 py-2.5 border-t border-white/10 bg-black/50 space-y-2 text-xs">
+              <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                <span className="text-white/50 shrink-0">Send Real Media:</span>
+                {photos.slice(0, 3).map((p, idx) => (
+                  <button
+                    key={p.id}
+                    onClick={() => {
+                      send(undefined, { type: 'photo', name: p.title || `Shutter_Photo_${idx + 1}.jpg`, dataUrl: p.dataUrl });
+                      setShowShare(false);
+                    }}
+                    className="px-2.5 py-1 rounded-lg glass hover:bg-white/15 flex items-center gap-1.5 shrink-0"
+                  >
+                    <img src={p.dataUrl} alt="" className="w-4 h-4 rounded object-cover" />
+                    <span className="truncate max-w-[110px]">{p.title || `Photo ${idx + 1}`}</span>
+                  </button>
+                ))}
+                {models.slice(0, 2).map(m => (
+                  <button
+                    key={m.id}
+                    onClick={() => {
+                      send(undefined, { type: 'model', name: `${m.title.replace(/\s+/g, '_')}.obj` });
+                      setShowShare(false);
+                    }}
+                    className="px-2.5 py-1 rounded-lg glass hover:bg-white/15 shrink-0"
+                  >
+                    3D: {m.title}
+                  </button>
+                ))}
+                {files.filter(f => f.folder !== 'trash').slice(0, 3).map(f => (
+                  <button
+                    key={f.id}
+                    onClick={() => {
+                      send(undefined, { type: f.kind === 'image' ? 'photo' : 'file', name: f.name, dataUrl: f.dataUrl });
+                      setShowShare(false);
+                    }}
+                    className="px-2.5 py-1 rounded-lg glass hover:bg-white/15 shrink-0"
+                  >
+                    Stash: {f.name}
+                  </button>
+                ))}
+              </div>
+              <div className="flex items-center gap-2 overflow-x-auto">
+                <span className="text-white/50 shrink-0">Message Effects:</span>
+                {EFFECTS.map(ef => (
+                  <button
+                    key={ef}
+                    onClick={() => {
+                      send(ef);
+                      setShowShare(false);
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-[#E60026]/25 text-[#FF758F] capitalize shrink-0"
+                  >
+                    Send w/ {ef}
+                  </button>
+                ))}
+              </div>
             </div>
           )}
         </div>
@@ -572,7 +676,6 @@ export function Ping() {
               </button>
             </div>
 
-            {/* Direct @skegar.one Handle Input */}
             <div className="flex gap-2">
               <div className="flex-1 flex items-center glass rounded-xl px-3 py-2 text-xs">
                 <input
@@ -595,7 +698,6 @@ export function Ping() {
               </button>
             </div>
 
-            {/* Registered Accounts Directory */}
             <div className="space-y-1.5 max-h-56 overflow-y-auto">
               <div className="text-[10px] uppercase tracking-wider text-white/40 px-1">
                 Registered @skegar.one Accounts ({registeredUsers.length})
@@ -604,7 +706,7 @@ export function Ping() {
                 <div className="p-4 rounded-2xl bg-white/[0.04] text-xs text-white/55 text-center space-y-1">
                   <div>No other @skegar.one accounts created on this device yet.</div>
                   <div className="text-[11px] text-white/40">
-                    Type any handle above (like <span className="font-mono text-white/70">nuh@skegar.one</span>) or create another account from Console to test multi-account messaging!
+                    Type any handle above (like <span className="font-mono text-white/70">nuh@skegar.one</span>) to start a thread.
                   </div>
                 </div>
               ) : (
