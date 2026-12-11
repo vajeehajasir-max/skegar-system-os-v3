@@ -28,7 +28,7 @@ const CATS = [
 type CatId = typeof CATS[number]['id'];
 
 export function Console() {
-  const { settings, update, resetSettings, mode, installed, uninstall, pushNotif, notifs, clearNotifs } = useOS();
+  const { account, updateAccount, skegarAddress, settings, update, resetSettings, mode, installed, uninstall, pushNotif, notifs, clearNotifs } = useOS();
   const [sel, setSel] = useState<CatId>('id');
   const [q, setQ] = useState('');
   const [newPass, setNewPass] = useState('');
@@ -57,29 +57,60 @@ export function Console() {
   );
 
   const body: Record<CatId, React.ReactNode> = {
-    id: (
-      <>
-        <div className="glass rounded-2xl p-5 mb-5 flex items-center gap-4">
-          <div className="w-16 h-16 rounded-full bg-crimson flex items-center justify-center font-display text-2xl font-bold">I</div>
-          <div className="flex-1">
-            <div className="font-display text-lg text-white font-bold">Ilan</div>
-            <div className="text-xs text-white/50">SkEGAR ID · Ilan@skE.systems</div>
-          </div>
-        </div>
-        <Group title="Device">
-          <Row label="Device"><span className="text-sm text-white/60">SkEGAR SYSTEM 14″</span></Row>
-          <Row label="Chipset"><span className="text-sm text-white/60">SkEGAR M-Series · 16-core</span></Row>
-          <Row label="Memory"><span className="text-sm text-white/60">{settings.thermal === 'unleashed' ? '32 GB allocated' : '16 GB allocated'}</span></Row>
-        </Group>
-        <Group title="Cloud Storage">
-          <div className="px-4 py-4">
-            <div className="flex justify-between text-xs text-white/60 mb-2"><span>Cloud Sync</span><span>84 GB of 200 GB</span></div>
-            <div className="h-2 rounded-full bg-white/10"><div className="h-2 rounded-full bg-crimson" style={{ width: '42%' }} /></div>
-          </div>
-          <Row label="Linked devices"><span className="text-sm text-white/60">2 — SkEGAR Tab, Studio Dock</span></Row>
-        </Group>
-      </>
-    ),
+     id: (
+   <>
+     <div className="glass rounded-2xl p-5 mb-5 space-y-4">
+       <div className="flex items-center gap-4">
+         <label className="w-16 h-16 rounded-full bg-crimson flex items-center justify-center font-display text-2xl font-bold overflow-hidden cursor-pointer relative group shrink-0">
+           {account.avatar ? (
+             <img src={account.avatar} alt={account.displayName} className="w-full h-full object-cover" />
+           ) : (
+             (account.displayName || 'I').charAt(0).toUpperCase()
+           )}
+           <input
+             type="file"
+             accept="image/*"
+             className="hidden"
+             onChange={e => {
+               const f = e.target.files?.[0];
+               if (!f) return;
+               const r = new FileReader();
+               r.onload = () => typeof r.result === 'string' && updateAccount({ avatar: r.result });
+               r.readAsDataURL(f);
+             }}
+           />
+         </label>
+         <div className="flex-1 min-w-0">
+           <div className="font-display text-lg text-white font-bold truncate">{account.displayName}</div>
+           <div className="text-xs text-crimson-light font-mono truncate">{skegarAddress}</div>
+           <div className="text-[11px] text-white/45 mt-0.5">{account.tier}</div>
+         </div>
+       </div>
+
+       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-white/10">
+         <div>
+           <div className="text-[10px] uppercase tracking-wider text-white/40 mb-1">Display Name</div>
+           <input
+             value={account.displayName}
+             onChange={e => updateAccount({ displayName: e.target.value })}
+             className="w-full glass rounded-xl px-3 py-1.5 text-xs text-white bg-transparent outline-none"
+           />
+         </div>
+         <div>
+           <div className="text-[10px] uppercase tracking-wider text-white/40 mb-1">SkEGAR ID Handle</div>
+           <div className="flex items-center glass rounded-xl px-3 py-1.5 text-xs">
+             <input
+               value={account.handle}
+               onChange={e => updateAccount({ handle: e.target.value })}
+               className="bg-transparent outline-none text-white w-full min-w-0"
+             />
+             <span className="text-white/45 shrink-0">@skegar.one</span>
+           </div>
+         </div>
+       </div>
+     </div>
+       </>
+     ),
     wallpaper: <WallpaperGallery />,
     connect: (
       <>
