@@ -1,80 +1,75 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { sound } from '../os/sound';
 import { useOS } from '../os/store';
 
-const PHASES = [
-  { bg: '#0A3A4A', word: '#7ADCF0' },   // deep cyan
-  { bg: '#2A0A4A', word: '#C08BF0' },   // electric violet
-  { bg: '#4A2A08', word: '#FFCE8B' },   // warm amber
-  { bg: '#E60026', word: '#FF4D6A' },   // settle crimson
-];
-
 export function BootScreen({ onDone }: { onDone: () => void }) {
   const { settings } = useOS();
-  const [phase, setPhase] = useState(0);
-  const [opacity, setOpacity] = useState(1);
-  const done = useRef(false);
+  const [phase, setPhase] = useState<'aurora' | 'crimson' | 'fade'>('aurora');
 
   useEffect(() => {
-    if (!settings.mute && settings.bootChime) {
-      sound.chime();
-      const t = setTimeout(() => sound.hum(), 2200);
-      return () => clearTimeout(t);
+    if (settings.bootChime) {
+      try {
+        sound.pop();
+      } catch {}
     }
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-
-  useEffect(() => {
-    const timers = [
-      setTimeout(() => setPhase(1), 700),
-      setTimeout(() => setPhase(2), 1500),
-      setTimeout(() => setPhase(3), 2400),
-      setTimeout(() => { setOpacity(0); }, 3500),
-      setTimeout(() => { if (!done.current) { done.current = true; onDone(); } }, 4300),
-    ];
-    return () => timers.forEach(clearTimeout);
-  }, [onDone]);
-
-  const p = PHASES[phase];
+    const t1 = setTimeout(() => setPhase('crimson'), 900);
+    const t2 = setTimeout(() => setPhase('fade'), 2700);
+    const t3 = setTimeout(() => onDone(), 3300);
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+      clearTimeout(t3);
+    };
+  }, [onDone, settings.bootChime]);
 
   return (
     <div
-      className="fixed inset-0 z-[10000] flex items-center justify-center overflow-hidden transition-opacity duration-[800ms]"
-      style={{ background: p.bg, opacity }}
+      className={`fixed inset-0 z-[9999] flex items-center justify-center overflow-hidden transition-opacity duration-700 select-none ${
+        phase === 'fade' ? 'opacity-0 pointer-events-none' : 'opacity-100'
+      }`}
+      style={{
+        background:
+          phase === 'aurora'
+            ? 'radial-gradient(circle at 30% 30%, #FF1E42 0%, #7C3AED 45%, #0EA5E9 80%, #14050A 100%)'
+            : 'radial-gradient(circle at 50% 45%, #FF1E42 0%, #D90429 55%, #8F001A 100%)',
+        transition: 'background 900ms cubic-bezier(0.22, 1, 0.36, 1), opacity 600ms ease',
+      }}
     >
-      <div className="absolute inset-0" style={{ opacity: phase < 3 ? 1 : 0.35, transition: 'opacity 1.2s' }}>
-        <div className="aurora-blob absolute -left-1/4 -top-1/4 w-[80%] h-[70%] rounded-full" style={{ background: '#22D3EE', animationDelay: '0s' }} />
-        <div className="aurora-blob absolute -right-1/4 top-0 w-[75%] h-[65%] rounded-full" style={{ background: '#8B5CF6', animationDelay: '.8s' }} />
-        <div className="aurora-blob absolute -bottom-1/4 left-1/5 w-[70%] h-[60%] rounded-full" style={{ background: '#F59E0B', animationDelay: '1.4s' }} />
-        <div className="aurora-blob absolute bottom-0 right-1/4 w-[60%] h-[55%] rounded-full" style={{ background: '#E60026', animationDelay: '.4s' }} />
-      </div>
-
+      {/* Liquid light bloom settling into SkEGAR Crimson */}
       <div
-        className="absolute inset-0 flex items-center justify-center font-display font-bold select-none"
+        className={`absolute inset-0 pointer-events-none transition-opacity duration-1000 ${
+          phase === 'aurora' ? 'opacity-80 scale-110' : 'opacity-20 scale-100'
+        }`}
         style={{
-          fontSize: '17.5vw', letterSpacing: '0.02em', color: p.word,
-          textShadow: phase < 3 ? `0 0 60px ${p.word}66` : 'none',
-          transition: 'color 1s ease, text-shadow 1s ease',
-          transform: `scale(${phase === 3 ? 1.02 : 1})`, transitionProperty: 'color, text-shadow, transform',
-          transitionDuration: '1.2s',
+          background:
+            'radial-gradient(ellipse at 50% 50%, rgba(255,255,255,0.28) 0%, transparent 65%)',
         }}
-      >
-        SYSTEM
-      </div>
+      />
 
+      {/* Center SkEGAR SYSTEM Lockup — Condensed version of Lock Screen's font-display */}
       <div
-        className="relative font-display font-bold select-none"
-        style={{
-          transform: 'rotate(-15deg)',
-          fontSize: '9vw', letterSpacing: '-0.01em',
-          textShadow: '0 4px 40px rgba(0,0,0,.35)',
-        }}
+        className={`relative z-10 flex flex-col items-center transition-all duration-700 ${
+          phase === 'aurora' ? 'opacity-0 scale-95 translate-y-2' : 'opacity-100 scale-100 translate-y-0'
+        }`}
       >
-        <span style={{ color: '#FFFFFF' }}>SkE</span>
-        <span style={{ color: '#0A0A0A' }}>GAR</span>
-      </div>
-
-      <div className="absolute bottom-8 text-[11px] tracking-[0.35em] text-white/50 font-body">
-        v1.0 WORKSTATION EDITION
+        <div
+          className="font-display font-extrabold text-white text-6xl sm:text-7xl leading-none tracking-[-0.04em] drop-shadow-[0_8px_28px_rgba(0,0,0,0.3)]"
+          style={{
+            transform: 'scaleX(0.68)',
+            transformOrigin: 'center',
+          }}
+        >
+          SkEGAR
+        </div>
+        <div
+          className="font-display font-semibold text-white/90 text-xs sm:text-sm uppercase tracking-[0.42em] mt-2 pl-[0.42em]"
+          style={{
+            transform: 'scaleX(0.82)',
+            transformOrigin: 'center',
+          }}
+        >
+          SYSTEM
+        </div>
       </div>
     </div>
   );
