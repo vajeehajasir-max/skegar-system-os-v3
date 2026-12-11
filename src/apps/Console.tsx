@@ -7,10 +7,12 @@ import { useOS } from '../os/store';
 import { Slider, Toggle } from '../os/ui';
 import { sound } from '../os/sound';
 import { byId } from '../os/catalog';
+import { WallpaperGallery } from '../shell/WallpaperGallery';
 import type { Category } from '../os/types';
 
 const CATS = [
   { id: 'id', label: 'SkEGAR ID & Cloud', icon: Smartphone },
+  { id: 'wallpaper', label: 'Wallpaper & Photo Shuffle', icon: Palette },
   { id: 'connect', label: 'Connectivity', icon: Wifi },
   { id: 'notify', label: 'Notifications & Focus', icon: Moon },
   { id: 'sound', label: 'Sound & Haptics', icon: Volume2 },
@@ -78,6 +80,7 @@ export function Console() {
         </Group>
       </>
     ),
+    wallpaper: <WallpaperGallery />,
     connect: (
       <>
         <Group title="Radios">
