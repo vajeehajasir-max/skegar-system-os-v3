@@ -1,77 +1,450 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
+import {
+  Search,
+  Sparkles,
+  Box,
+  Cpu,
+  Wifi,
+  BatteryCharging,
+  Clock,
+  Layers,
+  Sliders,
+  Compass,
+  Play,
+  Music,
+  FileText,
+  Globe,
+  Terminal,
+  Gamepad2,
+  MessageSquare,
+  Mail,
+  Folder,
+  Video,
+  X,
+} from 'lucide-react';
 import { useOS } from '../os/store';
-import { Icon } from '../os/ui';
 import { byId } from '../os/catalog';
 import type { AppId } from '../os/types';
 
-const BUILTIN_ICONS: Record<string, { glyph: string; bg: string; fg?: string; name: string }> = {
-  rotary:   { glyph: 'R', bg: 'linear-gradient(145deg,#3a3a3f,#111114)', name: 'Rotary' },
-  shutter:  { glyph: 'S', bg: 'linear-gradient(145deg,#2b2b30,#0a0a0a)', name: 'Shutter' },
-  imagery:  { glyph: 'I', bg: 'linear-gradient(145deg,#FF4D6A,#B3001B)', name: 'Imagery' },
-  cutline:  { glyph: 'C', bg: 'linear-gradient(145deg,#1f1f24,#000)', name: 'Cutline' },
-  rendre:   { glyph: 'R', bg: 'linear-gradient(145deg,#0f0f14,#3d000c)', name: 'Rendre' },
-  stash:    { glyph: 'S', bg: 'linear-gradient(145deg,#0F3D2E,#071f17)', name: 'Stash' },
-  console:  { glyph: '⚙', bg: 'linear-gradient(145deg,#4a4a52,#2a2a30)', name: 'Console' },
-  depot:    { glyph: 'D', bg: 'linear-gradient(145deg,#E60026,#7A0012)', name: 'Depot' },
-  ping:     { glyph: 'P', bg: 'linear-gradient(145deg,#22D3EE,#0E7490)', name: 'Ping' },
-  blender:  { glyph: 'B', bg: '#E87D0D', name: 'Blender' },
-  unreal:   { glyph: 'U', bg: '#0E1420', name: 'Unreal Engine 5' },
+function SkegarVectorIcon({ id, fallback }: { id: string; fallback?: { glyph: string; bg: string; fg?: string } }) {
+  switch (id) {
+    case 'rotary':
+      return (
+        <div className="w-full h-full rounded-[24%] bg-gradient-to-br from-[#FF1E42] via-[#C8001E] to-[#3B0008] p-2.5 flex items-center justify-center relative overflow-hidden border border-white/20">
+          <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_20%,rgba(255,255,255,0.4),transparent_60%)]" />
+          <svg viewBox="0 0 48 48" className="w-full h-full drop-shadow">
+            <circle cx="24" cy="24" r="18" fill="none" stroke="rgba(255,255,255,0.9)" strokeWidth="2.4" />
+            <circle cx="24" cy="24" r="7" fill="rgba(10,10,14,0.7)" stroke="rgba(255,255,255,0.55)" strokeWidth="1.5" />
+            {[0, 36, 72, 108, 144, 180, 216, 252, 288].map((deg, idx) => {
+              const rad = (deg * Math.PI) / 180;
+              return (
+                <circle
+                  key={idx}
+                  cx={24 + Math.cos(rad) * 12.5}
+                  cy={24 + Math.sin(rad) * 12.5}
+                  r="2.1"
+                  fill="#FFFFFF"
+                />
+              );
+            })}
+          </svg>
+        </div>
+      );
+
+    case 'ping':
+      return (
+        <div className="w-full h-full rounded-[24%] bg-gradient-to-br from-[#FF3B5C] via-[#D90429] to-[#2B050D] p-2.5 flex items-center justify-center relative overflow-hidden border border-white/20">
+          <div className="absolute inset-0 bg-[radial-gradient(circle_at_25%_20%,rgba(255,255,255,0.38),transparent_55%)]" />
+          <svg viewBox="0 0 48 48" className="w-full h-full">
+            <path
+              d="M10 22c0-7.2 6.3-13 14-13s14 5.8 14 13-6.3 13-14 13c-2.3 0-4.5-.5-6.4-1.4L10 37l2.2-6.5C10.8 28.2 10 25.2 10 22z"
+              fill="rgba(255,255,255,0.95)"
+            />
+            <circle cx="19" cy="22" r="2" fill="#D90429" />
+            <circle cx="24" cy="22" r="2" fill="#D90429" />
+            <circle cx="29" cy="22" r="2" fill="#D90429" />
+          </svg>
+        </div>
+      );
+
+    case 'shutter':
+      return (
+        <div className="w-full h-full rounded-[24%] bg-gradient-to-br from-[#2B2D38] via-[#14151C] to-[#07070A] border border-white/20 p-2.5 flex items-center justify-center relative overflow-hidden">
+          <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_20%,rgba(255,255,255,0.25),transparent_60%)]" />
+          <svg viewBox="0 0 48 48" className="w-full h-full">
+            <circle cx="24" cy="24" r="17" fill="#090A0E" stroke="rgba(255,255,255,0.5)" strokeWidth="2" />
+            <circle cx="24" cy="24" r="11" fill="#172554" stroke="#FF1E42" strokeWidth="1.8" />
+            <circle cx="24" cy="24" r="5" fill="#020617" />
+            <circle cx="20.5" cy="20.5" r="2.8" fill="rgba(255,255,255,0.8)" />
+          </svg>
+        </div>
+      );
+
+    case 'imagery':
+      return (
+        <div className="w-full h-full rounded-[24%] bg-gradient-to-br from-[#F8FAFC] via-[#CBD5E1] to-[#64748B] p-2.5 flex items-center justify-center relative overflow-hidden border border-white/30">
+          <svg viewBox="0 0 48 48" className="w-full h-full">
+            <rect x="8" y="10" width="32" height="28" rx="6" fill="#0F172A" />
+            <circle cx="17.5" cy="18.5" r="3.2" fill="#FF2A54" />
+            <path d="M11 34l9-10 6 6.5 4.5-4.5L37 34H11z" fill="#38BDF8" />
+          </svg>
+        </div>
+      );
+
+    case 'cutline':
+      return (
+        <div className="w-full h-full rounded-[24%] bg-gradient-to-br from-[#7C3AED] via-[#4F46E5] to-[#1E1B4B] p-2.5 flex items-center justify-center relative overflow-hidden border border-white/20">
+          <div className="absolute inset-0 bg-[radial-gradient(circle_at_25%_20%,rgba(255,255,255,0.32),transparent_60%)]" />
+          <svg viewBox="0 0 48 48" className="w-full h-full">
+            <rect x="8" y="12" width="32" height="24" rx="5" fill="rgba(10,10,20,0.55)" stroke="rgba(255,255,255,0.8)" strokeWidth="2" />
+            <line x1="24" y1="7" x2="24" y2="41" stroke="#FF2A54" strokeWidth="2.5" strokeLinecap="round" />
+            <polygon points="19,19 30,24 19,29" fill="#FFFFFF" />
+          </svg>
+        </div>
+      );
+
+    case 'rendre':
+      return (
+        <div className="w-full h-full rounded-[24%] bg-gradient-to-br from-[#18181B] via-[#27272A] to-[#09090B] border border-[#FF1E42]/60 p-2.5 flex items-center justify-center relative overflow-hidden">
+          <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_20%,rgba(255,30,66,0.4),transparent_65%)]" />
+          <svg viewBox="0 0 48 48" className="w-full h-full">
+            <polygon
+              points="24,7 39,15.5 39,32.5 24,41 9,32.5 9,15.5"
+              fill="rgba(255,30,66,0.22)"
+              stroke="#FF2A54"
+              strokeWidth="2.2"
+              strokeLinejoin="round"
+            />
+            <polyline points="9,15.5 24,24 39,15.5" fill="none" stroke="#FFFFFF" strokeWidth="2" strokeLinejoin="round" />
+            <line x1="24" y1="24" x2="24" y2="41" stroke="#FFFFFF" strokeWidth="2" />
+          </svg>
+        </div>
+      );
+
+    case 'stash':
+      return (
+        <div className="w-full h-full rounded-[24%] bg-gradient-to-br from-[#0EA5E9] via-[#0284C7] to-[#0C4A6E] p-2.5 flex items-center justify-center relative overflow-hidden border border-white/20">
+          <div className="absolute inset-0 bg-[radial-gradient(circle_at_25%_20%,rgba(255,255,255,0.38),transparent_60%)]" />
+          <svg viewBox="0 0 48 48" className="w-full h-full">
+            <path d="M8 16a4 4 0 014-4h8l4 4h12a4 4 0 014 4v14a4 4 0 01-4 4H12a4 4 0 01-4-4V16z" fill="rgba(255,255,255,0.95)" />
+            <rect x="14" y="23" width="20" height="3" rx="1.5" fill="#0284C7" />
+            <rect x="14" y="29" width="13" height="3" rx="1.5" fill="#0284C7" opacity="0.65" />
+          </svg>
+        </div>
+      );
+
+    case 'depot':
+      return (
+        <div className="w-full h-full rounded-[24%] bg-gradient-to-br from-[#E60026] via-[#990019] to-[#1A0005] border border-white/25 p-2.5 flex items-center justify-center relative overflow-hidden">
+          <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_20%,rgba(255,255,255,0.35),transparent_60%)]" />
+          <svg viewBox="0 0 48 48" className="w-full h-full">
+            <rect x="11" y="16" width="26" height="23" rx="5" fill="rgba(255,255,255,0.95)" />
+            <path d="M18 16v-3a6 6 0 0112 0v3" fill="none" stroke="#FFFFFF" strokeWidth="2.6" strokeLinecap="round" />
+            <path d="M24 22v11M18.5 27.5h11" stroke="#E60026" strokeWidth="2.8" strokeLinecap="round" />
+          </svg>
+        </div>
+      );
+
+    case 'console':
+      return (
+        <div className="w-full h-full rounded-[24%] bg-gradient-to-br from-[#52525B] via-[#27272A] to-[#09090B] border border-white/20 p-2.5 flex items-center justify-center relative overflow-hidden">
+          <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_20%,rgba(255,255,255,0.28),transparent_60%)]" />
+          <svg viewBox="0 0 48 48" className="w-full h-full">
+            <circle cx="24" cy="24" r="13" fill="none" stroke="rgba(255,255,255,0.88)" strokeWidth="2.4" strokeDasharray="5 3" />
+            <circle cx="24" cy="24" r="6" fill="#FF1E42" stroke="#FFFFFF" strokeWidth="1.8" />
+          </svg>
+        </div>
+      );
+
+    default: {
+      const cat = byId(id);
+      const kind = cat?.kind || 'browser';
+      const IconMap: Record<string, React.ElementType> = {
+        blender: Box,
+        unreal: Cpu,
+        cutline: Video,
+        docs: FileText,
+        sheet: Layers,
+        slides: Sliders,
+        canvas: Sparkles,
+        chat: MessageSquare,
+        feed: Globe,
+        mail: Mail,
+        media: Music,
+        stream: Play,
+        notes: FileText,
+        game: Gamepad2,
+        browser: Compass,
+        files: Folder,
+        map: Compass,
+        synth: Terminal,
+      };
+      const IconComp = IconMap[kind] || Globe;
+      return (
+        <div
+          className="w-full h-full rounded-[24%] p-2.5 flex items-center justify-center relative overflow-hidden border border-white/20"
+          style={{
+            background: fallback?.bg || 'linear-gradient(135deg, #E60026, #0B0B10 92%)',
+            color: fallback?.fg || '#FFFFFF',
+          }}
+        >
+          <div className="absolute inset-0 bg-[radial-gradient(circle_at_25%_20%,rgba(255,255,255,0.34),transparent_60%)]" />
+          <IconComp className="w-6 h-6 drop-shadow relative z-10" strokeWidth={2.1} />
+        </div>
+      );
+    }
+  }
+}
+
+const NAMES: Record<string, string> = {
+  rotary: 'Rotary',
+  shutter: 'Shutter',
+  imagery: 'Imagery',
+  cutline: 'Cutline',
+  rendre: 'Rendre',
+  stash: 'Stash',
+  console: 'Console',
+  depot: 'Depot',
+  ping: 'Ping',
+  blender: 'Blender',
+  unreal: 'Unreal Engine 5',
 };
 
-export function AppIconById({ id, ...rest }: { id: AppId } & Omit<React.ComponentProps<typeof Icon>, 'app'>) {
+export function AppIconById({
+  id,
+  size = 60,
+  onClick,
+  wiggle,
+  onRemove,
+  badge,
+  hideLabel,
+}: {
+  id: AppId;
+  size?: number;
+  onClick?: () => void;
+  wiggle?: boolean;
+  springPop?: boolean;
+  onRemove?: () => void;
+  badge?: number;
+  hideLabel?: boolean;
+}) {
   const { installed } = useOS();
-  const app = useMemo(() => {
-    if (BUILTIN_ICONS[id]) return BUILTIN_ICONS[id];
+  const meta = useMemo(() => {
+    if (NAMES[id]) return { name: NAMES[id] };
     const c = byId(id);
-    if (c) return { glyph: c.glyph, bg: c.bg, fg: c.fg, name: c.name };
+    if (c) return { name: c.name, glyph: c.glyph, bg: c.bg, fg: c.fg };
     const inst = installed.find(a => a.id === id);
-    return inst ? { glyph: inst.glyph, bg: inst.bg, fg: inst.fg, name: inst.name } : { glyph: '?', bg: '#333', name: id };
+    return inst ? { name: inst.name, glyph: inst.glyph, bg: inst.bg, fg: inst.fg } : { name: id };
   }, [id, installed]);
-  return <Icon app={app} {...rest} />;
+
+  return (
+    <div className="relative flex flex-col items-center gap-1.5 select-none group">
+      {wiggle && onRemove && (
+        <button
+          onClick={e => {
+            e.stopPropagation();
+            onRemove();
+          }}
+          className="absolute -top-1.5 -left-1.5 z-20 w-5 h-5 rounded-full bg-white/90 text-black flex items-center justify-center shadow-md hover:scale-110 transition"
+        >
+          <X size={11} strokeWidth={3} />
+        </button>
+      )}
+      {!!badge && badge > 0 && (
+        <span className="absolute -top-1 -right-1 z-20 min-w-[18px] h-[18px] px-1 rounded-full bg-[#FF1E42] text-white text-[10px] font-bold flex items-center justify-center shadow-lg border border-black/40">
+          {badge}
+        </span>
+      )}
+      <button
+        onClick={onClick}
+        style={{ width: size, height: size }}
+        className={`rounded-[24%] shadow-[0_12px_28px_rgba(0,0,0,0.5)] transition-transform duration-200 group-hover:scale-105 group-active:scale-95 focus:outline-none ${
+          wiggle ? 'animate-pulse' : ''
+        }`}
+      >
+        <SkegarVectorIcon id={id} fallback={meta as { glyph: string; bg: string; fg?: string }} />
+      </button>
+      {!hideLabel && (
+        <span className="text-[11px] sm:text-xs font-medium text-white/90 tracking-tight truncate max-w-[76px] drop-shadow">
+          {meta.name}
+        </span>
+      )}
+    </div>
+  );
 }
 
 export function HomeScreen() {
-  const { installed, openApp, setOpenApp, wiggle, setWiggle, uninstall, mode, settings, conversations } = useOS();
-  const grid = settings.grid === '4x5' ? 'grid-cols-4' : 'grid-cols-5';
-  const home = ['rotary', 'ping', 'shutter', 'imagery', 'cutline', 'rendre', 'stash', 'console'];
-  const dock = ['depot'];
+  const { installed, setOpenApp, wiggle, setWiggle, uninstall, mode, setMode, settings, conversations, windows } = useOS();
+  const [query, setQuery] = useState('');
+
+  const grid = settings.grid === '4x5' ? 'grid-cols-4' : 'grid-cols-5 sm:grid-cols-6';
+  const home: AppId[] = ['rotary', 'ping', 'shutter', 'imagery', 'cutline', 'rendre', 'stash', 'console'];
+  const dock: AppId[] = ['rotary', 'ping', 'shutter', 'rendre', 'depot', 'console'];
   const unread = conversations.reduce((a, c) => a + c.unread, 0);
 
-  const list = [...home, ...installed.map(a => a.id)];
+  const list: AppId[] = [...home, ...installed.map(a => a.id)];
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return list;
+    return list.filter(id => {
+      const label = NAMES[id] || byId(id)?.name || installed.find(a => a.id === id)?.name || id;
+      return label.toLowerCase().includes(q);
+    });
+  }, [list, query, installed]);
 
-  const open = (id: AppId) => { if (wiggle) return; setOpenApp(id); openApp === undefined && undefined; };
+  const now = new Date();
+  const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+  const dateStr = now.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+  const isDesktop = mode === 'desktop';
 
   return (
     <div
-      className="absolute inset-0 overflow-hidden"
-      onContextMenu={e => { e.preventDefault(); setWiggle(!wiggle); }}
+      className="absolute inset-0 overflow-hidden flex flex-col justify-between pt-11 pb-24 px-5 sm:px-8"
+      onContextMenu={e => {
+        e.preventDefault();
+        setWiggle(!wiggle);
+      }}
     >
-      {wiggle && <div className="absolute inset-0 bg-black/30 z-[10]" onClick={() => setWiggle(false)} />}
+      {wiggle && <div className="fixed inset-0 bg-black/35 z-[10]" onClick={() => setWiggle(false)} />}
 
-      <div className={`absolute inset-0 pt-12 px-6 pb-28 grid ${grid} gap-y-5 gap-x-2 content-start`}>
-        {list.map(id => (
-          <div key={id} className="flex justify-center">
-            <AppIconById
-              id={id}
-              size={58}
-              onClick={() => !wiggle && setOpenApp(id)}
-              wiggle={wiggle}
-              springPop={installed.some(a => a.id === id)}
-              onRemove={() => { uninstall(id); setWiggle(false); }}
-              badge={id === 'ping' ? unread : undefined}
-            />
-          </div>
-        ))}
-      </div>
-
-      {/* dock */}
-      <div className="absolute bottom-6 inset-x-0 flex justify-center z-[20]">
-        <div className="glass rounded-3xl px-5 py-3 flex items-end gap-5">
-          {dock.map(id => (
-            <AppIconById key={id} id={id} size={60} onClick={() => setOpenApp(id)} />
-          ))}
+      {/* Top Spotlight Search + Frosted Glass Live Widgets */}
+      <div className={`w-full mx-auto transition-all duration-500 z-[15] ${isDesktop ? 'max-w-xs ml-0' : 'max-w-3xl'}`}>
+        <div className="relative flex items-center mb-3.5">
+          <Search className="w-4 h-4 text-white/50 absolute left-3.5 pointer-events-none" />
+          <input
+            type="text"
+            value={query}
+            onChange={e => setQuery(e.target.value)}
+            placeholder="Search SkEGAR apps, 3D builds, Stash..."
+            className="w-full pl-10 pr-4 py-2 rounded-2xl bg-white/[0.08] hover:bg-white/[0.12] focus:bg-white/[0.15] backdrop-blur-2xl border border-white/15 text-xs sm:text-sm text-white placeholder:text-white/45 outline-none transition-all shadow-lg"
+          />
+          {query && (
+            <button onClick={() => setQuery('')} className="absolute right-3 text-[11px] text-white/60 hover:text-white">
+              Clear
+            </button>
+          )}
         </div>
+
+        {!query && (
+          <div className={`grid gap-3 ${isDesktop ? 'grid-cols-1' : 'grid-cols-2 sm:grid-cols-3'}`}>
+            <div className="rounded-2xl bg-white/[0.07] backdrop-blur-2xl border border-white/15 p-3.5 shadow-xl flex flex-col justify-between">
+              <div className="flex items-center justify-between text-[10px] tracking-widest uppercase text-white/50 font-semibold">
+                <span className="flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-[#FF1E42] animate-pulse" />
+                  SkEGAR Core
+                </span>
+                <Clock className="w-3.5 h-3.5 text-white/40" />
+              </div>
+              <div className="mt-1.5 flex items-baseline justify-between">
+                <span className="text-2xl font-bold tracking-tight text-white">{timeStr}</span>
+                <span className="text-xs text-white/60">{dateStr}</span>
+              </div>
+              <div className="mt-1.5 text-[11px] text-white/55 flex items-center justify-between">
+                <span>{isDesktop ? 'Workstation Desktop' : 'Tablet Touch UI'}</span>
+                <button
+                  onClick={() => setMode(isDesktop ? 'tablet' : 'desktop')}
+                  className="text-[#FF4D6A] hover:underline font-medium"
+                >
+                  {isDesktop ? 'Undock' : 'Morph Desktop'}
+                </button>
+              </div>
+            </div>
+
+            <div className="rounded-2xl bg-white/[0.07] backdrop-blur-2xl border border-white/15 p-3.5 shadow-xl flex flex-col justify-between">
+              <div className="flex items-center justify-between text-[10px] tracking-widest uppercase text-white/50 font-semibold">
+                <span>Engine Telemetry</span>
+                <Cpu className="w-3.5 h-3.5 text-[#FF4D6A]" />
+              </div>
+              <div className="mt-1.5 grid grid-cols-2 gap-2">
+                <div>
+                  <div className="text-lg font-bold text-white">120Hz</div>
+                  <div className="text-[10px] text-white/50">ProMotion Glass</div>
+                </div>
+                <div>
+                  <div className="text-lg font-bold text-emerald-400">Ready</div>
+                  <div className="text-[10px] text-white/50">UE5 / Blender</div>
+                </div>
+              </div>
+              <div className="mt-1.5 flex items-center gap-3 text-[11px] text-white/55">
+                <span className="flex items-center gap-1">
+                  <Wifi className="w-3 h-3 text-sky-400" /> {settings.wifi ? 'Connected' : 'Offline'}
+                </span>
+                <span className="flex items-center gap-1">
+                  <BatteryCharging className="w-3 h-3 text-emerald-400" /> Optimal
+                </span>
+              </div>
+            </div>
+
+            {!isDesktop && (
+              <div className="col-span-2 sm:col-span-1 rounded-2xl bg-gradient-to-br from-[#E60026]/25 via-white/[0.06] to-white/[0.04] backdrop-blur-2xl border border-[#FF1E42]/30 p-3.5 shadow-xl flex flex-col justify-between">
+                <div className="flex items-center justify-between text-[10px] tracking-widest uppercase text-[#FF758F] font-semibold">
+                  <span>Quick Studio</span>
+                  <Sparkles className="w-3.5 h-3.5" />
+                </div>
+                <div className="mt-2 flex items-center gap-2">
+                  <button
+                    onClick={() => setOpenApp('rendre')}
+                    className="flex-1 py-1.5 px-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-medium text-white transition text-left"
+                  >
+                    + 3D in Rendre
+                  </button>
+                  <button
+                    onClick={() => setOpenApp('cutline')}
+                    className="flex-1 py-1.5 px-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-medium text-white transition text-left"
+                  >
+                    + Edit Cutline
+                  </button>
+                </div>
+                <div className="mt-1.5 text-[11px] text-white/55">
+                  Under-display cam: <span className="text-white/85">Stealth Standby</span>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       </div>
+
+      {/* App Icon Grid */}
+      <div
+        className={`w-full mx-auto my-auto overflow-y-auto py-3 z-[15] transition-all duration-500 ${
+          isDesktop ? 'max-w-xs ml-0 grid grid-cols-3 gap-y-4 gap-x-2' : `max-w-3xl grid ${grid} gap-y-5 gap-x-3`
+        }`}
+      >
+        {filtered.map(id => {
+          const isRunning = windows.some(w => w.id === id && !w.minimized);
+          return (
+            <div key={id} className="flex flex-col items-center">
+              <AppIconById
+                id={id}
+                size={60}
+                onClick={() => !wiggle && setOpenApp(id)}
+                wiggle={wiggle}
+                onRemove={installed.some(a => a.id === id) ? () => { uninstall(id); setWiggle(false); } : undefined}
+                badge={id === 'ping' ? unread : undefined}
+              />
+              {isRunning && <span className="w-1.5 h-1.5 rounded-full bg-[#FF1E42] mt-1" />}
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Floating Glass Dock (Tablet Mode) */}
+      {!isDesktop && (
+        <div className="fixed bottom-4 inset-x-0 flex justify-center z-[20]">
+          <div className="rounded-[28px] bg-white/[0.1] backdrop-blur-2xl border border-white/20 shadow-[0_16px_40px_rgba(0,0,0,0.65)] px-4 sm:px-5 py-2.5 flex items-center gap-3.5 sm:gap-4">
+            {dock.map(id => (
+              <AppIconById
+                key={id}
+                id={id}
+                size={52}
+                hideLabel
+                onClick={() => setOpenApp(id)}
+                badge={id === 'ping' ? unread : undefined}
+              />
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
