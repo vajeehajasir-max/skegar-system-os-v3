@@ -1,7 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
-  Battery, Bluetooth, Cpu, Info, Keyboard, LayoutGrid, Lock, Monitor, Moon, Palette,
-  RefreshCw, Rocket, Search, Smartphone, Sparkles, Store, Trash2, Volume2, Wifi,
+  Bluetooth, Cpu, Info, LayoutGrid, Lock, Monitor, Moon, Palette,
+  RefreshCw, Search, Smartphone, Sparkles, Store, Terminal, Trash2, Volume2, Wifi,
 } from 'lucide-react';
 import { useOS } from '../os/store';
 import { Slider, Toggle } from '../os/ui';
@@ -9,10 +9,10 @@ import { sound } from '../os/sound';
 import { byId } from '../os/catalog';
 import { WallpaperGallery } from '../shell/WallpaperGallery';
 import { AccountSecurityCard } from '../shell/AccountSecurityCard';
-import type { Category } from '../os/types';
 
 const CATS = [
   { id: 'id', label: 'SkEGAR ID & Cloud', icon: Smartphone },
+  { id: 'terminal', label: 'System Terminal', icon: Terminal },
   { id: 'wallpaper', label: 'Wallpaper & Photo Shuffle', icon: Palette },
   { id: 'connect', label: 'Connectivity', icon: Wifi },
   { id: 'notify', label: 'Notifications & Focus', icon: Moon },
@@ -29,13 +29,131 @@ const CATS = [
 type CatId = typeof CATS[number]['id'];
 
 export function Console() {
-  const { account, updateAccount, skegarAddress, settings, update, resetSettings, mode, installed, uninstall, pushNotif, notifs, clearNotifs } = useOS();
+  const {
+    account, updateAccount, skegarAddress, settings, update, resetSettings,
+    mode, setMode, installed, uninstall, pushNotif, notifs, clearNotifs,
+    files, addFile, trashFile, photos, models, setOpenApp,
+  } = useOS();
+
   const [sel, setSel] = useState<CatId>('id');
   const [q, setQ] = useState('');
   const [newPass, setNewPass] = useState('');
   const [printMsg, setPrintMsg] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
   const [upToDate, setUpToDate] = useState(false);
+
+  // Interactive System Terminal State
+  const [cmd, setCmd] = useState('');
+  const [logs, setLogs] = useState<string[]>([
+    'SkEGAR OS Kernel v1.0.26 (tty1) — Connected to Stash VFS & App Launcher',
+    'Type "help" for available commands (ls, cat, touch, rm, open, sysinfo, clear).',
+  ]);
+  const termEndRef = useRef<HTMLDivElement>(null);
+
+  const runCommand = (raw: string) => {
+    const trimmed = raw.trim();
+    if (!trimmed) return;
+    const [op, ...args] = trimmed.split(/\s+/);
+    const argStr = args.join(' ');
+    const nextLogs = [...logs, `${account.handle}@skegar:~$ ${trimmed}`];
+
+    switch (op.toLowerCase()) {
+      case 'help':
+        nextLogs.push(
+          'Commands:',
+          '  ls                  List all active files in Stash',
+          '  cat <filename>      Read contents of a text/obj file in Stash',
+          '  touch <filename>    Create a new file in Stash',
+          '  rm <filename>       Move a Stash file to Trash',
+          '  open <app>          Launch app (shutter, imagery, cutline, rendre, rotary, stash, ping, depot)',
+          '  mode <tablet|desk>  Morph hardware mode',
+          '  sysinfo             Show live OS, storage, and hardware telemetry',
+          '  clear               Clear terminal output',
+        );
+        break;
+      case 'ls': {
+        const active = files.filter(f => f.folder !== 'trash');
+        if (active.length === 0) {
+          nextLogs.push('(Stash is empty — create files with "touch notes.md" or capture in Shutter)');
+        } else {
+          active.forEach(f => nextLogs.push(`[${f.folder.toUpperCase()}]  ${f.name.padEnd(28)}  ${f.kind.toUpperCase()}  (${f.size})`));
+        }
+        break;
+      }
+      case 'cat': {
+        if (!argStr) { nextLogs.push('Usage: cat <filename>'); break; }
+        const found = files.find(f => f.name.toLowerCase() === argStr.toLowerCase());
+        if (!found) { nextLogs.push(`cat: ${argStr}: No such file in Stash`); break; }
+        if (found.content) nextLogs.push(found.content);
+        else if (found.dataUrl) nextLogs.push(`[Binary Data URL: ${found.kind.toUpperCase()}, ${found.size}]`);
+        else nextLogs.push(`(Empty file: ${found.name})`);
+        break;
+      }
+      case 'touch': {
+        if (!argStr) { nextLogs.push('Usage: touch <filename>'); break; }
+        addFile({
+          id: 'cli_' + Math.random().toString(36).slice(2, 8),
+          name: argStr,
+          kind: 'doc',
+          folder: 'onmy',
+          size: '1 KB',
+          color: '#7CE8B5',
+          content: `# Created via SkEGAR Terminal on ${new Date().toLocaleString()}\n`,
+          sourceApp: 'Console CLI',
+          createdAt: Date.now(),
+        });
+        nextLogs.push(`Created "${argStr}" in On My SkEGAR (Stash).`);
+        sound.pop();
+        break;
+      }
+      case 'rm': {
+        if (!argStr) { nextLogs.push('Usage: rm <filename>'); break; }
+        const found = files.find(f => f.folder !== 'trash' && f.name.toLowerCase() === argStr.toLowerCase());
+        if (!found) { nextLogs.push(`rm: ${argStr}: No such active file`); break; }
+        trashFile(found.id);
+        nextLogs.push(`Moved "${found.name}" to Stash Trash.`);
+        sound.clack();
+        break;
+      }
+      case 'open': {
+        if (!argStr) { nextLogs.push('Usage: open <appId>'); break; }
+        nextLogs.push(`Launching ${argStr.toLowerCase()}...`);
+        setOpenApp(argStr.toLowerCase());
+        break;
+      }
+      case 'mode': {
+        if (argStr === 'desk' || argStr === 'desktop') {
+          setMode('desktop');
+          nextLogs.push('Hardware morphed to Desktop Workstation Mode.');
+        } else {
+          setMode('tablet');
+          nextLogs.push('Hardware morphed to Tablet Touch Mode.');
+        }
+        break;
+      }
+      case 'sysinfo':
+        nextLogs.push(
+          `User: ${account.displayName} (${skegarAddress})`,
+          `Mode: ${mode.toUpperCase()} · Thermal: ${settings.thermal.toUpperCase()} · Refresh: ${settings.refresh}Hz`,
+          `Stash Files: ${files.filter(f => f.folder !== 'trash').length} active · Photos: ${photos.length} · 3D Models: ${models.length}`,
+          `Installed Depot Apps: ${installed.length}`,
+        );
+        break;
+      case 'who':
+        nextLogs.push(skegarAddress);
+        break;
+      case 'clear':
+        setLogs([]);
+        setCmd('');
+        return;
+      default:
+        nextLogs.push(`skegar-sh: command not found: ${op} (type "help")`);
+    }
+
+    setLogs(nextLogs);
+    setCmd('');
+    setTimeout(() => termEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 30);
+  };
 
   const cats = useMemo(() => CATS.filter(c => c.label.toLowerCase().includes(q.toLowerCase())), [q]);
 
@@ -58,61 +176,97 @@ export function Console() {
   );
 
   const body: Record<CatId, React.ReactNode> = {
-     id: (
-   <>
-     <div className="glass rounded-2xl p-5 mb-5 space-y-4">
-       <div className="flex items-center gap-4">
-         <label className="w-16 h-16 rounded-full bg-crimson flex items-center justify-center font-display text-2xl font-bold overflow-hidden cursor-pointer relative group shrink-0">
-           {account.avatar ? (
-             <img src={account.avatar} alt={account.displayName} className="w-full h-full object-cover" />
-           ) : (
-             (account.displayName || 'I').charAt(0).toUpperCase()
-           )}
-           <input
-             type="file"
-             accept="image/*"
-             className="hidden"
-             onChange={e => {
-               const f = e.target.files?.[0];
-               if (!f) return;
-               const r = new FileReader();
-               r.onload = () => typeof r.result === 'string' && updateAccount({ avatar: r.result });
-               r.readAsDataURL(f);
-             }}
-           />
-         </label>
-         <div className="flex-1 min-w-0">
-           <div className="font-display text-lg text-white font-bold truncate">{account.displayName}</div>
-           <div className="text-xs text-crimson-light font-mono truncate">{skegarAddress}</div>
-           <div className="text-[11px] text-white/45 mt-0.5">{account.tier}</div>
-         </div>
-       </div>
+    id: (
+      <>
+        <div className="glass rounded-2xl p-5 mb-5 space-y-4">
+          <div className="flex items-center gap-4">
+            <label className="w-16 h-16 rounded-full bg-crimson flex items-center justify-center font-display text-2xl font-bold overflow-hidden cursor-pointer relative group shrink-0">
+              {account.avatar ? (
+                <img src={account.avatar} alt={account.displayName} className="w-full h-full object-cover" />
+              ) : (
+                (account.displayName || 'I').charAt(0).toUpperCase()
+              )}
+              <input
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={e => {
+                  const f = e.target.files?.[0];
+                  if (!f) return;
+                  const r = new FileReader();
+                  r.onload = () => typeof r.result === 'string' && updateAccount({ avatar: r.result });
+                  r.readAsDataURL(f);
+                }}
+              />
+            </label>
+            <div className="flex-1 min-w-0">
+              <div className="font-display text-lg text-white font-bold truncate">{account.displayName}</div>
+              <div className="text-xs text-crimson-light font-mono truncate">{skegarAddress}</div>
+              <div className="text-[11px] text-white/45 mt-0.5">{account.tier}</div>
+            </div>
+          </div>
 
-       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-white/10">
-         <div>
-           <div className="text-[10px] uppercase tracking-wider text-white/40 mb-1">Display Name</div>
-           <input
-             value={account.displayName}
-             onChange={e => updateAccount({ displayName: e.target.value })}
-             className="w-full glass rounded-xl px-3 py-1.5 text-xs text-white bg-transparent outline-none"
-           />
-         </div>
-         <div>
-           <div className="text-[10px] uppercase tracking-wider text-white/40 mb-1">SkEGAR ID Handle</div>
-           <div className="flex items-center glass rounded-xl px-3 py-1.5 text-xs">
-             <input
-               value={account.handle}
-               onChange={e => updateAccount({ handle: e.target.value })}
-               className="bg-transparent outline-none text-white w-full min-w-0"
-             />
-             <span className="text-white/45 shrink-0">@skegar.one</span>
-           </div>
-         </div>
-       </div>
-     </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-white/10">
+            <div>
+              <div className="text-[10px] uppercase tracking-wider text-white/40 mb-1">Display Name</div>
+              <input
+                value={account.displayName}
+                onChange={e => updateAccount({ displayName: e.target.value })}
+                className="w-full glass rounded-xl px-3 py-1.5 text-xs text-white bg-transparent outline-none"
+              />
+            </div>
+            <div>
+              <div className="text-[10px] uppercase tracking-wider text-white/40 mb-1">SkEGAR ID Handle</div>
+              <div className="flex items-center glass rounded-xl px-3 py-1.5 text-xs">
+                <input
+                  value={account.handle}
+                  onChange={e => updateAccount({ handle: e.target.value })}
+                  className="bg-transparent outline-none text-white w-full min-w-0"
+                />
+                <span className="text-white/45 shrink-0">@skegar.one</span>
+              </div>
+            </div>
+          </div>
+        </div>
         <AccountSecurityCard />
-     </>
-     ),
+      </>
+    ),
+    terminal: (
+      <div className="rounded-2xl bg-[#06070A] border border-white/15 p-4 font-mono text-xs flex flex-col h-[430px] shadow-2xl">
+        <div className="flex items-center justify-between pb-2.5 mb-2.5 border-b border-white/10 text-[11px] text-white/50">
+          <span>skegar-sh · Live VFS & Process Shell</span>
+          <div className="flex gap-1.5">
+            {['ls', 'sysinfo', 'clear'].map(quick => (
+              <button
+                key={quick}
+                onClick={() => runCommand(quick)}
+                className="px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 text-white/80"
+              >
+                {quick}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="flex-1 overflow-y-auto space-y-1.5 text-emerald-300/90 whitespace-pre-wrap select-text">
+          {logs.map((line, i) => (
+            <div key={i} className={line.includes('@skegar:~$') ? 'text-white font-semibold' : ''}>
+              {line}
+            </div>
+          ))}
+          <div ref={termEndRef} />
+        </div>
+        <div className="pt-2.5 mt-2 border-t border-white/10 flex items-center gap-2">
+          <span className="text-crimson-light font-bold shrink-0">{account.handle}@skegar:~$</span>
+          <input
+            value={cmd}
+            onChange={e => setCmd(e.target.value)}
+            onKeyDown={e => e.key === 'Enter' && runCommand(cmd)}
+            placeholder="Enter command (e.g. ls, touch plan.md, open rendre)..."
+            className="flex-1 bg-transparent text-white outline-none"
+          />
+        </div>
+      </div>
+    ),
     wallpaper: <WallpaperGallery />,
     connect: (
       <>
@@ -140,20 +294,6 @@ export function Console() {
           <Row label="Do Not Disturb"><Toggle on={settings.dnd} onChange={v => update({ dnd: v })} /></Row>
           <Row label="Workstation Focus"><Toggle on={settings.thermal === 'unleashed'} onChange={v => update({ thermal: v ? 'unleashed' : 'balanced' })} /></Row>
         </Group>
-        <Group title="Per-App Styles">
-          {['Ping', 'Rotary', 'Depot', 'Shutter', 'Rendre'].map(app => (
-            <Row key={app} label={app}>
-              <select className="glass rounded-lg bg-transparent text-xs text-white px-2 py-1" defaultValue="banner">
-                <option className="text-black" value="banner">Banner</option>
-                <option className="text-black" value="pill">Glass Pill</option>
-                <option className="text-black" value="off">Off</option>
-              </select>
-            </Row>
-          ))}
-        </Group>
-        <Group title="Scheduled Summary">
-          <Row label="Summary at"><span className="text-sm text-white/60">8:00 AM & 6:00 PM</span></Row>
-        </Group>
         <Group title="Recent">
           <div className="px-4 py-3 flex items-center justify-between">
             <span className="text-sm text-white/60">{notifs.length} notification{notifs.length === 1 ? '' : 's'}</span>
@@ -178,9 +318,6 @@ export function Console() {
           <Row label="Rotary Mechanical Clicks"><Toggle on={settings.haptics} onChange={v => update({ haptics: v })} /></Row>
           <Row label="Boot Chime"><Toggle on={settings.bootChime} onChange={v => update({ bootChime: v })} /></Row>
           <Row label="Test Click"><button onClick={() => sound.click()} className="text-xs text-crimson-light">Play</button></Row>
-        </Group>
-        <Group title="Ringtone">
-          <Row label="Default"><span className="text-sm text-white/60">Glass Synth</span></Row>
         </Group>
       </>
     ),
@@ -215,13 +352,6 @@ export function Console() {
             </div>
           </Row>
           <Row label="Privacy Kill-Switch"><Toggle on={settings.camPrivacy} onChange={v => update({ camPrivacy: v })} /></Row>
-        </Group>
-        <Group title="Wallpaper">
-          <div className="flex gap-2 p-4">
-            {[0, 1, 2].map(i => (
-              <button key={i} onClick={() => update({ wallpaper: i })} className={settings.wallpaper === i ? 'flex-1 h-16 rounded-xl border-2 border-crimson' : 'flex-1 h-16 rounded-xl border-2 border-transparent'} style={{ background: i === 0 ? 'linear-gradient(160deg,#1a0409,#000)' : i === 1 ? 'linear-gradient(160deg,#0a0f1e,#04070d)' : 'radial-gradient(100% 100% at 80% 0%, #3d000c, #0a0a0a)' }} />
-            ))}
-          </div>
         </Group>
       </>
     ),
@@ -260,14 +390,6 @@ export function Console() {
           </Row>
           {printMsg && <div className="px-4 py-2 text-[11px] text-white/60 border-t border-white/5">{printMsg}</div>}
         </Group>
-        <Group title="Lockout Security">
-          <Row label="Auto-Lock"><span className="text-sm text-white/60">{settings.autoLockMinutes} min</span></Row>
-          <Row label="5-Attempt Behavior"><span className="text-xs text-white/60 text-right max-w-[55%]">Fingerprint fails → forced passcode; passcode fails → 1-min lockout</span></Row>
-        </Group>
-        <Group title="App Privacy Report">
-          <Row label="Camera access"><span className="text-xs text-white/60">Shutter only</span></Row>
-          <Row label="Microphone"><span className="text-xs text-white/60">Rotary, Ping</span></Row>
-        </Group>
       </>
     ),
     general: (
@@ -275,22 +397,17 @@ export function Console() {
         <Group title="About">
           <Row label="SkEGAR OS"><span className="text-sm text-white/60">v1.0 Workstation Edition</span></Row>
           <Row label="Chipset"><span className="text-sm text-white/60">SkEGAR M-Series 16-core</span></Row>
-          <Row label="Storage"><span className="text-sm text-white/60">1.2 TB · 840 GB free</span></Row>
+          <Row label="Active Stash Files"><span className="text-sm text-white/60">{files.filter(f => f.folder !== 'trash').length} items</span></Row>
         </Group>
         <Group title="Software Update">
           <Row label="SkEGAR OS">
-            <button onClick={() => { setChecking(true); setTimeout(() => { setChecking(false); setUpToDate(true); sound.pop(); }, 1400); }} className="text-xs bg-crimson text-white rounded-full px-3 py-1">
+            <button onClick={() => { setChecking(true); setTimeout(() => { setChecking(false); setUpToDate(true); sound.pop(); }, 1000); }} className="text-xs bg-crimson text-white rounded-full px-3 py-1">
               {checking ? 'Checking…' : upToDate ? 'Up to date' : 'Check'}
             </button>
           </Row>
         </Group>
         <Group title="Actions">
           <Row label="Replay Boot Animation"><button onClick={() => location.reload()} className="text-xs bg-crimson text-white rounded-full px-3 py-1 flex items-center gap-1"><RefreshCw size={10} /> Replay</button></Row>
-          <Row label="Keyboard & Trackpad"><span className="text-xs text-white/60">Dock: Cmd+Space search · F1 lock</span></Row>
-          <Row label="Date & Time"><span className="text-sm text-white/60">{new Date().toLocaleDateString()} · 24h</span></Row>
-          <Row label="Language & Region"><span className="text-sm text-white/60">English · Auto</span></Row>
-        </Group>
-        <Group title="Reset">
           <Row label="Reset All Settings">
             <button onClick={() => { resetSettings(); pushNotif({ app: 'Console', title: 'Console', body: 'All settings restored to defaults' }); }} className="text-xs bg-red-600 text-white rounded-full px-3 py-1 flex items-center gap-1"><Trash2 size={10} /> Reset</button>
           </Row>
@@ -310,10 +427,6 @@ export function Console() {
             <div className="flex justify-between text-xs text-white/60 mb-2"><span>In use</span><span>{settings.thermal === 'unleashed' ? '21 GB of 32' : '9 GB of 16'}</span></div>
             <div className="h-2 rounded-full bg-white/10"><div className="h-2 rounded-full bg-crimson" style={{ width: settings.thermal === 'unleashed' ? '66%' : '56%' }} /></div>
           </div>
-        </Group>
-        <Group title="Battery">
-          <Row label="Health"><span className="text-sm text-emerald-400">98%</span></Row>
-          <Row label="Charging Limit"><span className="text-sm text-white/60">80% optimized</span></Row>
         </Group>
       </>
     ),
@@ -343,21 +456,11 @@ export function Console() {
         <Group title="Rotary">
           <Row label="Mechanical Clicks"><Toggle on={settings.haptics} onChange={v => update({ haptics: v })} /></Row>
         </Group>
-        <Group title="Shutter">
-          <Row label="Default Grid"><span className="text-sm text-white/60">Rule of thirds</span></Row>
-          <Row label="Focus Peaking"><span className="text-sm text-white/60">Off by default</span></Row>
-        </Group>
         <Group title="Imagery & Cutline">
           <Row label="Auto-export to Stash"><span className="text-xs text-emerald-400">On</span></Row>
         </Group>
         <Group title="Rendre">
           <Row label="AI Critique"><span className="text-xs text-emerald-400">Automatic on modified builds</span></Row>
-        </Group>
-        <Group title="Ping">
-          <Row label="Read receipts"><span className="text-xs text-white/60">On</span></Row>
-        </Group>
-        <Group title="Stash">
-          <Row label="Default folder"><span className="text-sm text-white/60">On My SkEGAR</span></Row>
         </Group>
       </>
     ),
