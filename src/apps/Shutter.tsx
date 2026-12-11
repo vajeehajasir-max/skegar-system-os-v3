@@ -133,13 +133,19 @@ export function Shutter() {
     const id = 'skr_' + Math.random().toString(36).slice(2, 8);
     const fileName = `SKR_${new Date().toISOString().slice(11, 19).replace(/:/g, '')}.jpg`;
 
-    addPhoto({
+        addPhoto({
       id,
       url: dataUrl,
+      src: dataUrl,
+      dataUrl,
+      image: dataUrl,
+      title: fileName,
       takenAt: Date.now(),
+      createdAt: Date.now(),
       filter: FILTERS[filterKey].label,
       mode,
-    } as Parameters<typeof addPhoto>[0]);
+    } as unknown as Parameters<typeof addPhoto>[0]);
+
 
     addFile({
       id: 'file_' + id,
