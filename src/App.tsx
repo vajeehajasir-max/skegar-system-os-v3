@@ -1,238 +1,473 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Airplay, Battery, BatteryCharging, Bell, Bluetooth, Camera,
-  Layers, Lock, Moon, Trash2, Volume2, Wifi,
+  ExternalLink, Cpu, Terminal, ShieldCheck, ArrowUpRight,
+  Layers, X, Lock, Smartphone, Folder,
 } from 'lucide-react';
-import { useOS } from '../os/store';
-import { Slider } from '../os/ui';
-import { sound } from '../os/sound';
+import { OSProvider, useOS } from './os/store';
+import { byId } from './os/catalog';
+import { BootScreen } from './shell/BootScreen';
+import { LockScreen } from './shell/LockScreen';
+import { HomeScreen, AppIconById } from './shell/HomeScreen';
+import { ApertureCam } from './shell/ApertureCam';
+import { WindowFrame, Taskbar } from './shell/WindowManager';
+import { StatusBar } from './shell/ControlCenter';
+import { Wallpaper } from './shell/Wallpaper';
+import { WelcomeScreen } from './shell/WelcomeScreen';
+import { getActiveSession } from './os/firebase';
+import { sound } from './os/sound';
 
-export function ControlCenter({
-  open,
-  onClose,
-  onOpenSwitcher,
-}: {
-  open: boolean;
-  onClose: () => void;
-  onOpenSwitcher: () => void;
-}) {
-  const { settings, update, mode, setMode, setLocked, notifs, clearNotifs, account } = useOS();
-  if (!open) return null;
+import { Rotary } from './apps/Rotary';
+import { Shutter } from './apps/Shutter';
+import { Imagery } from './apps/Imagery';
+import { Cutline } from './apps/Cutline';
+import { Rendre } from './apps/Rendre';
+import { Stash } from './apps/Stash';
+import { Console } from './apps/Console';
+import { Depot } from './apps/Depot';
+import { Ping } from './apps/Ping';
 
-  const pill = (on: boolean) =>
-    `h-14 rounded-2xl flex flex-col items-center justify-center gap-1 transition-all active:scale-95 ${
-      on ? 'bg-crimson text-white shadow-[0_8px_20px_rgba(230,0,38,0.4)]' : 'bg-white/10 text-white/70 hover:bg-white/15'
-    }`;
+const REAL_APPS: Record<
+  string,
+  { name: string; publisher: string; url: string; linuxCmd?: string; embeddable?: boolean }
+> = {
+  youtube: { name: 'YouTube', publisher: 'Google LLC', url: 'https://youtube.com', linuxCmd: 'google-chrome --app=https://youtube.com' },
+  chrome: { name: 'Google Chrome', publisher: 'Google LLC', url: 'https://google.com', linuxCmd: 'google-chrome' },
+  drive: { name: 'Google Drive', publisher: 'Google LLC', url: 'https://google.com', linuxCmd: 'google-chrome --app=https://google.com' },
+  gmail: { name: 'Gmail', publisher: 'Google LLC', url: 'https://google.com', linuxCmd: 'google-chrome --app=https://google.com' },
+  docs: { name: 'Google Docs', publisher: 'Google LLC', url: 'https://google.com', linuxCmd: 'google-chrome --app=https://google.com' },
+  maps: { name: 'Google Maps', publisher: 'Google LLC', url: 'https://google.com', linuxCmd: 'google-chrome --app=https://google.com' },
+  earth: { name: 'Google Earth', publisher: 'Google LLC', url: 'https://google.com', linuxCmd: 'google-chrome --app=https://google.com' },
+  word: { name: 'Microsoft Word', publisher: 'Microsoft Corporation', url: 'https://office.com', linuxCmd: 'google-chrome --app=https://office.com' },
+  excel: { name: 'Microsoft Excel', publisher: 'Microsoft Corporation', url: 'https://office.com', linuxCmd: 'google-chrome --app=https://office.com' },
+  powerpoint: { name: 'Microsoft PowerPoint', publisher: 'Microsoft Corporation', url: 'https://office.com', linuxCmd: 'google-chrome --app=https://office.com' },
+  onenote: { name: 'OneNote', publisher: 'Microsoft Corporation', url: 'https://onenote.com', linuxCmd: 'google-chrome --app=https://onenote.com' },
+  teams: { name: 'Microsoft Teams', publisher: 'Microsoft Corporation', url: 'https://microsoft.com', linuxCmd: 'teams-for-linux' },
+  outlook: { name: 'Outlook', publisher: 'Microsoft Corporation', url: 'https://live.com', linuxCmd: 'google-chrome --app=https://live.com' },
+  onedrive: { name: 'OneDrive', publisher: 'Microsoft Corporation', url: 'https://live.com', linuxCmd: 'google-chrome --app=https://live.com' },
+  instagram: { name: 'Instagram', publisher: 'Meta Platforms, Inc.', url: 'https://instagram.com', linuxCmd: 'google-chrome --app=https://instagram.com' },
+  whatsapp: { name: 'WhatsApp', publisher: 'Meta Platforms, Inc.', url: 'https://whatsapp.com', linuxCmd: 'google-chrome --app=https://whatsapp.com' },
+  threads: { name: 'Threads', publisher: 'Meta Platforms, Inc.', url: 'https://threads.net', linuxCmd: 'google-chrome --app=https://threads.net' },
+  messenger: { name: 'Messenger', publisher: 'Meta Platforms, Inc.', url: 'https://messenger.com', linuxCmd: 'google-chrome --app=https://messenger.com' },
+  x: { name: 'X', publisher: 'X Corp.', url: 'https://x.com', linuxCmd: 'google-chrome --app=https://x.com' },
+  discord: { name: 'Discord', publisher: 'Discord Inc.', url: 'https://discord.com', linuxCmd: 'discord' },
+  reddit: { name: 'Reddit', publisher: 'Reddit, Inc.', url: 'https://reddit.com', linuxCmd: 'google-chrome --app=https://reddit.com' },
+  tiktok: { name: 'TikTok', publisher: 'ByteDance', url: 'https://tiktok.com', linuxCmd: 'google-chrome --app=https://tiktok.com' },
+  snapchat: { name: 'Snapchat', publisher: 'Snap Inc.', url: 'https://snapchat.com', linuxCmd: 'google-chrome --app=https://snapchat.com' },
+  telegram: { name: 'Telegram', publisher: 'Telegram FZ-LLC', url: 'https://telegram.org', linuxCmd: 'telegram-desktop' },
+  blender: { name: 'Blender', publisher: 'Blender Foundation', url: 'https://blender.org', linuxCmd: 'blender' },
+  unreal: { name: 'Unreal Engine 5', publisher: 'Epic Games, Inc.', url: 'https://unrealengine.com', linuxCmd: 'UnrealEditor' },
+  photoshop: { name: 'Photoshop / Photopea Live', publisher: 'Adobe / Photopea', url: 'https://photopea.com', linuxCmd: 'photopea', embeddable: true },
+  premiere: { name: 'Adobe Premiere Pro', publisher: 'Adobe Inc.', url: 'https://adobe.com', linuxCmd: 'kdenlive' },
+  figma: { name: 'Figma', publisher: 'Figma, Inc.', url: 'https://figma.com', linuxCmd: 'figma-linux' },
+  procreate: { name: 'Excalidraw Studio', publisher: 'Excalidraw', url: 'https://excalidraw.com', linuxCmd: 'krita', embeddable: true },
+  obs: { name: 'OBS Studio', publisher: 'OBS Project', url: 'https://obsproject.com', linuxCmd: 'obs' },
+  spotify: { name: 'Spotify', publisher: 'Spotify AB', url: 'https://spotify.com', linuxCmd: 'spotify' },
+  netflix: { name: 'Netflix', publisher: 'Netflix, Inc.', url: 'https://netflix.com', linuxCmd: 'google-chrome --app=https://netflix.com' },
+  disney: { name: 'Disney+', publisher: 'Disney', url: 'https://disneyplus.com', linuxCmd: 'google-chrome --app=https://disneyplus.com' },
+  twitch: { name: 'Twitch', publisher: 'Twitch Interactive', url: 'https://twitch.tv', linuxCmd: 'google-chrome --app=https://twitch.tv' },
+  steam: { name: 'Steam', publisher: 'Valve Corporation', url: 'https://steampowered.com', linuxCmd: 'steam' },
+  roblox: { name: 'Roblox', publisher: 'Roblox Corporation', url: 'https://roblox.com', linuxCmd: 'sober' },
+  epic: { name: 'Epic Games Store', publisher: 'Epic Games, Inc.', url: 'https://epicgames.com', linuxCmd: 'heroic' },
+};
+
+declare global {
+  interface Window {
+    skegarHardware?: {
+      isNativeLinux?: boolean;
+      launchApp?: (payload: { id: string; url: string; linuxCmd?: string }) => void;
+    };
+  }
+}
+
+function RealThirdPartyLauncher({ id }: { id: string }) {
+  const cat = byId(id);
+  const spec = REAL_APPS[id] || {
+    name: cat?.name || id.charAt(0).toUpperCase() + id.slice(1),
+    publisher: cat?.pub || 'Official Publisher',
+    url: `https://google.com{encodeURIComponent(cat?.name || id)}`,
+    linuxCmd: id.toLowerCase(),
+    embeddable: false,
+  };
+
+  const isNativeHardware = Boolean(window.skegarHardware?.isNativeLinux);
+
+  const launchRealApp = () => {
+    const session = getActiveSession();
+    let finalUrl = spec.url;
+    if (session?.linkedGoogle && spec.publisher.includes('Google')) {
+      const sep = finalUrl.includes('?') ? '&' : '?';
+      finalUrl = `${finalUrl}${sep}authuser=${encodeURIComponent(session.linkedGoogle)}`;
+    }
+    if (window.skegarHardware?.launchApp) {
+      window.skegarHardware.launchApp({ id, url: finalUrl, linuxCmd: spec.linuxCmd });
+      return;
+    }
+    window.open(finalUrl, '_blank', 'noopener,noreferrer');
+  };
+
+  if (spec.embeddable || isNativeHardware) {
+    return (
+      <div className="w-full h-full flex flex-col bg-[#0A0A0E]">
+        <div className="h-9 px-3 bg-white/[0.04] border-b border-white/10 flex items-center justify-between text-xs text-white/70">
+          <div className="flex items-center gap-2">
+            <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+            <span className="font-semibold text-white">{spec.name}</span>
+            <span className="text-white/40">• {spec.publisher}</span>
+          </div>
+          <button
+            onClick={launchRealApp}
+            className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] text-white transition"
+          >
+            Open Full Tab <ArrowUpRight className="w-3 h-3" />
+          </button>
+        </div>
+        <iframe
+          src={spec.url}
+          title={spec.name}
+          className="flex-1 w-full h-full border-0 bg-black"
+          allow="camera; microphone; fullscreen; clipboard-read; clipboard-write"
+        />
+      </div>
+    );
+  }
 
   return (
-    <div className="fixed inset-0 z-[7000] bg-black/40 backdrop-blur-sm" onClick={onClose}>
-      <div
-        className="absolute right-3 left-3 sm:left-auto sm:w-[400px] top-10 glass-dark rounded-3xl p-5 sheet-spring shadow-2xl space-y-4"
-        onClick={e => e.stopPropagation()}
-      >
-        {/* User & Quick OS Actions */}
-        <div className="flex items-center justify-between pb-2 border-b border-white/10">
-          <div>
-            <div className="text-xs font-bold text-white">{account.displayName}</div>
-            <div className="text-[10px] text-white/50">SkEGAR OS · {mode === 'desktop' ? 'Workstation Desktop' : 'Tablet Touch'}</div>
-          </div>
-          <div className="flex items-center gap-1.5">
-            {mode === 'tablet' && (
-              <button
-                onClick={() => {
-                  onClose();
-                  onOpenSwitcher();
-                }}
-                className="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-[11px] font-medium text-white flex items-center gap-1"
-              >
-                <Layers size={12} /> Switcher
-              </button>
-            )}
-            <button
-              onClick={() => {
-                sound.clack();
-                onClose();
-                setLocked(true);
-              }}
-              className="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-rose-600/80 text-[11px] font-medium text-white flex items-center gap-1 transition"
-            >
-              <Lock size={12} /> Lock
-            </button>
-          </div>
+    <div className="w-full h-full bg-gradient-to-b from-[#121218] via-[#0A0A0E] to-[#050507] text-white flex flex-col items-center justify-center p-6 text-center">
+      <div className="max-w-md w-full rounded-3xl bg-white/[0.06] backdrop-blur-2xl border border-white/15 p-6 sm:p-8 shadow-2xl space-y-5 spring-pop">
+        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-[11px] font-semibold tracking-wide uppercase">
+          <ShieldCheck className="w-3.5 h-3.5" /> Official App • Zero Mockups
         </div>
 
-        {/* Connectivity & Hardware Toggles */}
-        <div className="grid grid-cols-4 gap-2.5">
-          <button className={pill(settings.wifi)} onClick={() => { sound.click(); update({ wifi: !settings.wifi }); }}>
-            <Wifi size={18} />
-            <span className="text-[10px] font-medium">Wi-Fi</span>
-          </button>
-          <button className={pill(settings.bluetooth)} onClick={() => { sound.click(); update({ bluetooth: !settings.bluetooth }); }}>
-            <Bluetooth size={18} />
-            <span className="text-[10px] font-medium">Bluetooth</span>
-          </button>
-          <button className={pill(settings.camPrivacy)} onClick={() => { sound.click(); update({ camPrivacy: !settings.camPrivacy }); }}>
-            <Camera size={18} />
-            <span className="text-[10px] font-medium">Cam Kill</span>
-          </button>
-          <button className={pill(settings.dnd)} onClick={() => { sound.click(); update({ dnd: !settings.dnd }); }}>
-            <Moon size={18} />
-            <span className="text-[10px] font-medium">Focus</span>
-          </button>
+        <div>
+          <h2 className="text-2xl font-bold tracking-tight">{spec.name}</h2>
+          <p className="text-xs text-white/55 mt-1">Published by {spec.publisher}</p>
         </div>
 
-        {/* Brightness & Volume Sliders */}
-        <div className="grid grid-cols-2 gap-3.5 bg-white/[0.04] p-3.5 rounded-2xl border border-white/10">
-          <div>
-            <div className="text-[10px] uppercase tracking-wider text-white/50 mb-1.5">Brightness</div>
-            <Slider value={settings.brightness} onChange={v => update({ brightness: v })} />
-          </div>
-          <div>
-            <div className="text-[10px] uppercase tracking-wider text-white/50 mb-1.5">Volume</div>
-            <Slider value={settings.volume} onChange={v => update({ volume: v })} icon={<Volume2 size={13} />} />
-          </div>
-        </div>
+        <p className="text-xs sm:text-sm text-white/70 leading-relaxed">
+          Safari and Edge block third-party sites from embedding inside a browser frame, so SkEGAR launches the{' '}
+          <span className="text-white font-semibold">real official {spec.name} app</span> directly without fake clones.
+        </p>
 
-        {/* Hardware Morph & Thermal Mode */}
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => {
-              sound.pop();
-              setMode(mode === 'tablet' ? 'desktop' : 'tablet');
-              onClose();
-            }}
-            className={`flex-1 py-2.5 px-3 rounded-2xl text-xs font-semibold flex items-center justify-center gap-1.5 transition active:scale-95 ${
-              mode === 'desktop' ? 'bg-crimson text-white' : 'bg-white/10 hover:bg-white/20 text-white'
-            }`}
-          >
-            <Airplay size={13} />
-            {mode === 'desktop' ? 'Undock to Tablet' : 'Morph to Desktop'}
-          </button>
-          <button
-            onClick={() => {
-              sound.click();
-              update({ thermal: settings.thermal === 'unleashed' ? 'balanced' : 'unleashed' });
-            }}
-            className={`py-2.5 px-3 rounded-2xl text-xs font-semibold transition active:scale-95 ${
-              settings.thermal === 'unleashed'
-                ? 'bg-amber-500/25 border border-amber-400/50 text-amber-300'
-                : 'bg-white/10 text-white/70'
-            }`}
-          >
-            {settings.thermal === 'unleashed' ? 'Unleashed' : 'Balanced'}
-          </button>
-        </div>
+        <button
+          onClick={launchRealApp}
+          className="w-full py-3.5 px-5 rounded-2xl bg-gradient-to-r from-[#E60026] to-[#FF1E42] hover:brightness-110 active:scale-[0.99] text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-[0_10px_30px_rgba(230,0,38,0.45)] transition"
+        >
+          Launch Real {spec.name} <ExternalLink className="w-4 h-4" />
+        </button>
 
-        {/* Notification Center Feed */}
-        <div className="bg-black/35 rounded-2xl p-3 border border-white/10">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-[10px] uppercase tracking-wider text-white/50 flex items-center gap-1">
-              <Bell size={11} /> Notifications ({notifs.length})
-            </span>
-            {notifs.length > 0 && (
-              <button onClick={clearNotifs} className="text-[10px] text-crimson-light flex items-center gap-1 hover:underline">
-                <Trash2 size={10} /> Clear All
-              </button>
-            )}
-          </div>
-          {notifs.length === 0 ? (
-            <div className="text-[11px] text-white/35 text-center py-3">No recent system alerts</div>
-          ) : (
-            <div className="space-y-1.5 max-h-36 overflow-y-auto scrollbar-hide">
-              {notifs.slice(0, 8).map(n => (
-                <div key={n.id} className="p-2 rounded-xl bg-white/[0.06] text-xs">
-                  <div className="flex justify-between text-[10px] text-[#FF758F] font-semibold">
-                    <span>{n.app}</span>
-                    <span className="text-white/35">{new Date(n.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-                  </div>
-                  <div className="text-white font-medium truncate">{n.title}</div>
-                  <div className="text-[11px] text-white/60 truncate">{n.body}</div>
-                </div>
-              ))}
+        {spec.linuxCmd && (
+          <div className="pt-3 border-t border-white/10 text-left space-y-1.5">
+            <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-white/50">
+              <Cpu className="w-3.5 h-3.5 text-[#FF4D6A]" /> SkEGAR Linux Hardware Hook Ready
             </div>
-          )}
-        </div>
+            <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-black/50 border border-white/10 font-mono text-[11px] text-white/80">
+              <Terminal className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              <span className="truncate">{spec.linuxCmd}</span>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
 }
 
-export function StatusBar({ onOpenSwitcher }: { onOpenSwitcher?: () => void }) {
-  const { settings, mode, setMode, camActive, notifs } = useOS();
-  const [cc, setCc] = useState(false);
-  const [now, setNow] = useState(new Date());
-  const [battery, setBattery] = useState<{ level: number; charging: boolean }>({ level: 86, charging: false });
+function renderAppContent(id: string): React.ReactNode {
+  switch (id) {
+    case 'rotary':
+      return <Rotary />;
+    case 'shutter':
+      return <Shutter />;
+    case 'imagery':
+      return <Imagery />;
+    case 'cutline':
+      return <Cutline />;
+    case 'rendre':
+      return <Rendre />;
+    case 'stash':
+      return <Stash />;
+    case 'console':
+      return <Console />;
+    case 'depot':
+      return <Depot />;
+    case 'ping':
+      return <Ping />;
+    default:
+      return <RealThirdPartyLauncher id={id} />;
+  }
+}
+
+function titleFor(id: string): string {
+  if (REAL_APPS[id]) return REAL_APPS[id].name;
+  const cat = byId(id);
+  if (cat) return cat.name;
+  return id.charAt(0).toUpperCase() + id.slice(1);
+}
+
+function SkegarShell() {
+  const {
+    mode,
+    setMode,
+    booted,
+    setBooted,
+    locked,
+    setLocked,
+    settings,
+    openApp,
+    setOpenApp,
+    windows,
+    setWindows,
+  } = useOS();
+  const [hasSession, setHasSession] = React.useState<boolean>(() => Boolean(getActiveSession()));
+  const [recentApps, setRecentApps] = useState<string[]>([]);
+  const [switcherOpen, setSwitcherOpen] = useState(false);
+  const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number } | null>(null);
+
+  // Track running apps in Tablet mode so they persist in Multitasking App Switcher
+  useEffect(() => {
+    if (!openApp) return;
+    setRecentApps(prev => [openApp, ...prev.filter(id => id !== openApp)]);
+  }, [openApp]);
 
   useEffect(() => {
-    const t = setInterval(() => setNow(new Date()), 10000);
-    return () => clearInterval(t);
-  }, []);
-
-  // Live Real Device Battery Telemetry
-  useEffect(() => {
-    const nav = navigator as Navigator & {
-      getBattery?: () => Promise<{ level: number; charging: boolean; addEventListener: (e: string, cb: () => void) => void }>;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (locked || !booted) return;
+      if (
+        mode === 'tablet' &&
+        (e.metaKey || e.ctrlKey || e.altKey || e.key === 'Tab' || e.key === 'Escape')
+      ) {
+        setMode('desktop');
+      }
     };
-    if (!nav.getBattery) return;
-    nav.getBattery().then(bat => {
-      const sync = () => setBattery({ level: Math.round(bat.level * 100), charging: bat.charging });
-      sync();
-      bat.addEventListener('levelchange', sync);
-      bat.addEventListener('chargingchange', sync);
-    }).catch(() => {});
-  }, []);
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mode, setMode, locked, booted]);
+
+  useEffect(() => {
+    if (mode !== 'desktop' || !openApp) return;
+    const id = openApp;
+    setOpenApp(null);
+    setWindows(ws => {
+      if (ws.some(w => w.id === id)) {
+        return ws.map(w =>
+          w.id === id ? { ...w, minimized: false, z: Math.max(...ws.map(x => x.z), 10) + 1 } : w
+        );
+      }
+      const offset = (ws.length % 5) * 28;
+      return [
+        ...ws,
+        {
+          id,
+          x: 80 + offset,
+          y: 52 + offset,
+          w: Math.min(860, window.innerWidth - 120),
+          h: Math.min(580, window.innerHeight - 130),
+          z: Math.max(...ws.map(x => x.z), 10) + 1,
+          minimized: false,
+          maximized: false,
+        },
+      ];
+    });
+  }, [openApp, mode, setOpenApp, setWindows]);
+
+  const brightnessFilter = `brightness(${Math.max(0.35, settings.brightness / 100)})`;
 
   return (
-    <>
-      <div className="fixed top-0 inset-x-0 z-[6000] h-8 flex items-center justify-between px-4 sm:px-5 text-[11px] text-white/90 bg-gradient-to-b from-black/45 to-transparent">
-        {/* Left: Live Clock + Notification Dot */}
-        <button
-          onClick={() => setCc(true)}
-          className="flex items-center gap-2 font-medium hover:text-white transition"
-        >
-          <span>{now.getHours().toString().padStart(2, '0')}:{now.getMinutes().toString().padStart(2, '0')}</span>
-          {notifs.length > 0 && (
-            <span className="px-1.5 py-0.2 rounded-full bg-[#E60026] text-[9px] font-bold text-white">
-              {notifs.length}
-            </span>
+    <div
+      className="fixed inset-0 overflow-hidden select-none text-white"
+      style={{ filter: brightnessFilter }}
+      onClick={() => setCtxMenu(null)}
+      onContextMenu={e => {
+        if (mode === 'desktop' && !locked && booted) {
+          e.preventDefault();
+          setCtxMenu({ x: Math.min(e.clientX, window.innerWidth - 210), y: Math.min(e.clientY, window.innerHeight - 180) });
+        }
+      }}
+    >
+      <Wallpaper />
+      <ApertureCam />
+
+      {!booted && <BootScreen onDone={() => setBooted(true)} />}
+      {booted && !hasSession && <WelcomeScreen onSignedIn={() => setHasSession(true)} />}
+      {booted && locked && <LockScreen onUnlock={() => setLocked(false)} />}
+
+      {booted && !locked && (
+        <>
+          <StatusBar onOpenSwitcher={() => setSwitcherOpen(true)} />
+          <HomeScreen />
+
+          {/* Tablet Fullscreen Active App with Spring Launch & Live Background Persistence */}
+          {mode === 'tablet' && recentApps.map(appId => {
+            const isActive = openApp === appId && !switcherOpen;
+            return (
+              <div
+                key={appId}
+                className={`fixed inset-0 z-[5000] bg-[#08080C] flex flex-col pt-8 pb-6 ${
+                  isActive ? 'app-launch-spring pointer-events-auto' : 'hidden pointer-events-none'
+                }`}
+              >
+                <div className="flex-1 min-h-0 overflow-y-auto">{renderAppContent(appId)}</div>
+
+                {/* Bottom OS Gesture Bar: Tap to go Home, or tap Switcher Pill */}
+                <div className="fixed bottom-1.5 inset-x-0 z-[5200] flex items-center justify-center gap-3 pointer-events-none">
+                  <button
+                    onClick={() => {
+                      sound.click();
+                      setOpenApp(null);
+                    }}
+                    aria-label="Home"
+                    className="pointer-events-auto w-36 h-1.5 rounded-full bg-white/65 hover:bg-white hover:scale-x-105 active:scale-95 transition-all"
+                  />
+                  {recentApps.length > 0 && (
+                    <button
+                      onClick={() => {
+                        sound.pop();
+                        setSwitcherOpen(true);
+                      }}
+                      className="pointer-events-auto px-2.5 py-0.5 rounded-full bg-white/15 backdrop-blur-xl border border-white/20 text-[10px] font-semibold text-white/85 hover:bg-white/25 transition flex items-center gap-1"
+                    >
+                      <Layers size={10} /> {recentApps.length}
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+
+          {/* Spatial Multitasking App Switcher (Tablet Mode) */}
+          {mode === 'tablet' && switcherOpen && (
+            <div
+              onClick={() => setSwitcherOpen(false)}
+              className="fixed inset-0 z-[5500] bg-black/75 backdrop-blur-2xl flex flex-col justify-between p-6 pt-14"
+            >
+              <div className="flex items-center justify-between max-w-4xl w-full mx-auto">
+                <span className="font-display text-lg font-bold text-white flex items-center gap-2">
+                  <Layers size={18} className="text-crimson-light" /> Active Apps ({recentApps.length})
+                </span>
+                {recentApps.length > 0 && (
+                  <button
+                    onClick={e => {
+                      e.stopPropagation();
+                      sound.clack();
+                      setRecentApps([]);
+                      setOpenApp(null);
+                      setSwitcherOpen(false);
+                    }}
+                    className="px-3 py-1.5 rounded-full glass text-xs text-white/80 hover:text-white"
+                  >
+                    Close All
+                  </button>
+                )}
+              </div>
+
+              {recentApps.length === 0 ? (
+                <div className="my-auto text-center text-sm text-white/50">No background apps running</div>
+              ) : (
+                <div
+                  onClick={e => e.stopPropagation()}
+                  className="my-auto flex gap-5 overflow-x-auto scrollbar-hide py-6 px-4 max-w-5xl w-full mx-auto items-center"
+                >
+                  {recentApps.map((appId, idx) => (
+                    <div
+                      key={appId}
+                      style={{ animationDelay: `${idx * 45}ms` }}
+                      onClick={() => {
+                        sound.pop();
+                        setOpenApp(appId);
+                        setSwitcherOpen(false);
+                      }}
+                      className="spring-pop shrink-0 w-60 sm:w-72 h-80 rounded-3xl bg-gradient-to-b from-white/[0.12] to-white/[0.04] border border-white/20 p-4 flex flex-col justify-between cursor-pointer hover:scale-[1.03] hover:border-[#FF1E42] transition-all shadow-2xl"
+                    >
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2.5">
+                          <AppIconById id={appId} size={32} hideLabel />
+                          <span className="text-sm font-bold text-white">{titleFor(appId)}</span>
+                        </div>
+                        <button
+                          onClick={e => {
+                            e.stopPropagation();
+                            sound.clack();
+                            setRecentApps(prev => prev.filter(x => x !== appId));
+                            if (openApp === appId) setOpenApp(null);
+                          }}
+                          className="w-7 h-7 rounded-full bg-white/10 hover:bg-rose-600 text-white flex items-center justify-center transition"
+                          title="Quit App"
+                        >
+                          <X size={13} />
+                        </button>
+                      </div>
+
+                      <div className="flex-1 my-3 rounded-2xl bg-black/55 border border-white/10 flex flex-col items-center justify-center gap-2 p-4 text-center">
+                        <AppIconById id={appId} size={56} hideLabel />
+                        <span className="text-xs text-white/60">Tap card to resume live session</span>
+                      </div>
+
+                      <div className="text-[10px] uppercase tracking-wider text-emerald-400 font-semibold text-center">
+                        ● Suspended in RAM
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className="text-center text-xs text-white/45">Tap anywhere outside cards to return</div>
+            </div>
           )}
-        </button>
 
-        {/* Right: Hardware Telemetry + Quick Morph + Control Center Trigger */}
-        <div className="flex items-center gap-2.5">
-          {camActive && <span className="w-2 h-2 rounded-full bg-crimson-light ring-pulse inline-block" />}
-          {settings.dnd && <Moon size={11} className="text-purple-300" />}
-          <Wifi size={12} className={settings.wifi && !settings.airplane ? 'text-white' : 'text-white/30'} />
-          <span className="hidden sm:inline text-[10px] font-mono text-white/60">
-            {settings.thermal === 'unleashed' ? 'UNLEASHED' : `${settings.refresh}Hz`}
-          </span>
+          {/* Desktop Workstation Multi-Window Layer */}
+          {mode === 'desktop' && (
+            <>
+              {windows.map(win => (
+                <WindowFrame key={win.id} win={win} title={titleFor(win.id)}>
+                  {renderAppContent(win.id)}
+                </WindowFrame>
+              ))}
+              <Taskbar />
+            </>
+          )}
 
-          <button
-            className="glass rounded-full px-2.5 py-0.5 text-[10px] font-semibold hover:bg-white/20 active:scale-95 transition"
-            onClick={() => {
-              sound.pop();
-              setMode(mode === 'tablet' ? 'desktop' : 'tablet');
-            }}
-          >
-            {mode === 'desktop' ? 'Undock' : 'Morph Desktop'}
-          </button>
+          {/* Desktop Right-Click System Context Menu */}
+          {ctxMenu && mode === 'desktop' && (
+            <div
+              style={{ left: ctxMenu.x, top: ctxMenu.y }}
+              className="fixed z-[8500] w-52 rounded-2xl bg-[#15161E]/95 backdrop-blur-2xl border border-white/20 p-1.5 shadow-2xl spring-pop text-xs"
+            >
+              <button
+                onClick={() => { setOpenApp('stash'); setCtxMenu(null); }}
+                className="w-full px-3 py-2 rounded-xl hover:bg-white/10 flex items-center gap-2 text-left"
+              >
+                <Folder size={13} className="text-sky-400" /> Open Stash Files
+              </button>
+              <button
+                onClick={() => { setOpenApp('console'); setCtxMenu(null); }}
+                className="w-full px-3 py-2 rounded-xl hover:bg-white/10 flex items-center gap-2 text-left"
+              >
+                <Terminal size={13} className="text-crimson-light" /> Open Console & CLI
+              </button>
+              <button
+                onClick={() => { setMode('tablet'); setCtxMenu(null); }}
+                className="w-full px-3 py-2 rounded-xl hover:bg-white/10 flex items-center gap-2 text-left"
+              >
+                <Smartphone size={13} className="text-emerald-400" /> Undock to Tablet Mode
+              </button>
+              <div className="my-1 border-t border-white/10" />
+              <button
+                onClick={() => { setLocked(true); setCtxMenu(null); }}
+                className="w-full px-3 py-2 rounded-xl hover:bg-rose-600/80 flex items-center gap-2 text-left text-rose-200"
+              >
+                <Lock size={13} /> Lock SkEGAR
+              </button>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
 
-          <button
-            onClick={() => setCc(true)}
-            className="flex items-center gap-1 glass rounded-full px-2 py-0.5 hover:bg-white/20 active:scale-95 transition"
-            title="Open Control Center"
-          >
-            {battery.charging ? <BatteryCharging size={12} className="text-emerald-400" /> : <Battery size={12} />}
-            <span className="text-[10px] font-mono">{battery.level}%</span>
-          </button>
-        </div>
-      </div>
-
-      <ControlCenter
-        open={cc}
-        onClose={() => setCc(false)}
-        onOpenSwitcher={() => onOpenSwitcher?.()}
-      />
-    </>
+export default function App() {
+  return (
+    <OSProvider>
+      <SkegarShell />
+    </OSProvider>
   );
 }
