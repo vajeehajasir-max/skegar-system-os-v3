@@ -269,7 +269,7 @@ export function AppIconById({
           height: size,
           transitionTimingFunction: 'cubic-bezier(0.22, 1.45, 0.36, 1)',
         }}
-        className={`rounded-[24%] shadow-[0_12px_28px_rgba(0,0,0,0.5)] transition-transform duration-300 group-hover:scale-108 group-hover:-translate-y-0.5 group-active:scale-90 focus:outline-none ${
+        className={`rounded-[24%] shadow-[0_12px_28px_rgba(0,0,0,0.5)] transition-transform duration-300 group-hover:scale-110 group-hover:-translate-y-1 group-active:scale-90 focus:outline-none ${
           wiggle ? 'wiggle' : ''
         }`}
       >
@@ -291,7 +291,10 @@ export function HomeScreen({
   onLaunchApp?: (id: AppId, origin?: { x: number; y: number }) => void;
   dimmed?: boolean;
 }) {
-  const { installed, setOpenApp, wiggle, setWiggle, uninstall, mode, setMode, settings, conversations, windows } = useOS();
+  const {
+    installed, setOpenApp, wiggle, setWiggle, uninstall, mode,
+    setMode, settings, conversations, files, openFileInApp,
+  } = useOS();
   const [query, setQuery] = useState('');
 
   const launch = (id: AppId, origin?: { x: number; y: number }) => {
@@ -321,6 +324,73 @@ export function HomeScreen({
   const dateStr = now.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
   const isDesktop = mode === 'desktop';
 
+  // Laptop Desktop Mode: Clean widescreen canvas + Desktop File Icons + Telemetry Widget
+  if (isDesktop) {
+    const desktopFiles = files.filter(f => f.folder !== 'trash').slice(0, 8);
+    return (
+      <div className="absolute inset-0 overflow-hidden pt-16 pb-24 px-6 flex justify-between pointer-events-none">
+        {/* Left Column: Live Desktop File Shortcuts from Stash */}
+        <div className="pointer-events-auto grid grid-flow-col grid-rows-5 gap-3 content-start">
+          <button
+            onClick={() => launch('stash')}
+            className="w-24 p-2 rounded-2xl hover:bg-white/10 flex flex-col items-center gap-1.5 text-center transition group"
+          >
+            <div className="w-12 h-12 rounded-2xl bg-sky-500/25 border border-sky-400/40 flex items-center justify-center group-hover:scale-105 transition-transform">
+              <Folder size={22} className="text-sky-300" />
+            </div>
+            <span className="text-[11px] font-medium text-white drop-shadow">On My SkEGAR</span>
+          </button>
+
+          {desktopFiles.map(f => (
+            <button
+              key={f.id}
+              onClick={() => {
+                sound.pop();
+                openFileInApp(f);
+              }}
+              className="w-24 p-2 rounded-2xl hover:bg-white/10 flex flex-col items-center gap-1.5 text-center transition group"
+            >
+              {f.kind === 'image' && f.dataUrl ? (
+                <img src={f.dataUrl} alt={f.name} className="w-12 h-12 rounded-xl object-cover border border-white/25 shadow-lg group-hover:scale-105 transition-transform" />
+              ) : (
+                <div
+                  className="w-12 h-12 rounded-2xl border border-white/20 flex items-center justify-center shadow-lg group-hover:scale-105 transition-transform"
+                  style={{ background: `${f.color}33` }}
+                >
+                  <FileText size={20} style={{ color: f.color }} />
+                </div>
+              )}
+              <span className="text-[11px] font-medium text-white/90 truncate w-full drop-shadow">{f.name}</span>
+            </button>
+          ))}
+        </div>
+
+        {/* Right Column: Subtle Floating Workstation Clock & Shortcut Hint */}
+        <div className="pointer-events-auto hidden md:flex flex-col items-end gap-3">
+          <div className="w-64 rounded-3xl bg-white/[0.06] backdrop-blur-2xl border border-white/15 p-4 shadow-xl">
+            <div className="flex items-center justify-between text-[10px] uppercase tracking-widest text-white/50 font-semibold">
+              <span className="flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-[#FF1E42] animate-pulse" />
+                Workstation OS
+              </span>
+              <span>Ctrl + K</span>
+            </div>
+            <div className="mt-2 flex items-baseline justify-between">
+              <span className="text-3xl font-display font-bold text-white">{timeStr}</span>
+              <span className="text-xs text-white/60">{dateStr}</span>
+            </div>
+            <div className="mt-3 pt-2.5 border-t border-white/10 flex items-center justify-between text-[11px] text-white/60">
+              <span>{settings.thermal === 'unleashed' ? 'Unleashed GPU' : 'Balanced Mode'}</span>
+              <button onClick={() => setMode('tablet')} className="text-[#FF4D6A] hover:underline font-medium">
+                Undock Tablet
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div
       style={{
@@ -331,16 +401,14 @@ export function HomeScreen({
       }}
       className="absolute inset-0 overflow-hidden flex flex-col justify-between pt-11 pb-24 px-5 sm:px-8 transition-all duration-500"
       onContextMenu={e => {
-        if (!isDesktop) {
-          e.preventDefault();
-          setWiggle(!wiggle);
-        }
+        e.preventDefault();
+        setWiggle(!wiggle);
       }}
     >
       {wiggle && <div className="fixed inset-0 bg-black/35 z-[10]" onClick={() => setWiggle(false)} />}
 
       {/* Top Spotlight Search + Frosted Glass Live Widgets */}
-      <div className={`w-full mx-auto transition-all duration-500 z-[15] ${isDesktop ? 'max-w-xs ml-0' : 'max-w-3xl'}`}>
+      <div className="w-full max-w-3xl mx-auto transition-all duration-500 z-[15]">
         <div className="relative flex items-center mb-3.5">
           <Search className="w-4 h-4 text-white/50 absolute left-3.5 pointer-events-none" />
           <input
@@ -358,7 +426,7 @@ export function HomeScreen({
         </div>
 
         {!query && (
-          <div className={`grid gap-3 ${isDesktop ? 'grid-cols-1' : 'grid-cols-2 sm:grid-cols-3'}`}>
+          <div className="grid gap-3 grid-cols-2 sm:grid-cols-3">
             <div className="rounded-2xl bg-white/[0.07] backdrop-blur-2xl border border-white/15 p-3.5 shadow-xl flex flex-col justify-between">
               <div className="flex items-center justify-between text-[10px] tracking-widest uppercase text-white/50 font-semibold">
                 <span className="flex items-center gap-1.5">
@@ -372,12 +440,12 @@ export function HomeScreen({
                 <span className="text-xs text-white/60">{dateStr}</span>
               </div>
               <div className="mt-1.5 text-[11px] text-white/55 flex items-center justify-between">
-                <span>{isDesktop ? 'Workstation Desktop' : 'Tablet Touch UI'}</span>
+                <span>Tablet Touch UI</span>
                 <button
-                  onClick={() => { sound.pop(); setMode(isDesktop ? 'tablet' : 'desktop'); }}
+                  onClick={() => { sound.pop(); setMode('desktop'); }}
                   className="text-[#FF4D6A] hover:underline font-medium"
                 >
-                  {isDesktop ? 'Undock' : 'Morph Desktop'}
+                  Morph Desktop
                 </button>
               </div>
             </div>
@@ -407,82 +475,70 @@ export function HomeScreen({
               </div>
             </div>
 
-            {!isDesktop && (
-              <div className="col-span-2 sm:col-span-1 rounded-2xl bg-gradient-to-br from-[#E60026]/25 via-white/[0.06] to-white/[0.04] backdrop-blur-2xl border border-[#FF1E42]/30 p-3.5 shadow-xl flex flex-col justify-between">
-                <div className="flex items-center justify-between text-[10px] tracking-widest uppercase text-[#FF758F] font-semibold">
-                  <span>Quick Studio</span>
-                  <Sparkles className="w-3.5 h-3.5" />
-                </div>
-                <div className="mt-2 flex items-center gap-2">
-                  <button
-                    onClick={e => {
-                      const r = e.currentTarget.getBoundingClientRect();
-                      launch('rendre', { x: r.left + r.width / 2, y: r.top + r.height / 2 });
-                    }}
-                    className="flex-1 py-1.5 px-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-medium text-white transition text-left"
-                  >
-                    + 3D in Rendre
-                  </button>
-                  <button
-                    onClick={e => {
-                      const r = e.currentTarget.getBoundingClientRect();
-                      launch('cutline', { x: r.left + r.width / 2, y: r.top + r.height / 2 });
-                    }}
-                    className="flex-1 py-1.5 px-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-medium text-white transition text-left"
-                  >
-                    + Edit Cutline
-                  </button>
-                </div>
-                <div className="mt-1.5 text-[11px] text-white/55">
-                  Under-display cam: <span className="text-white/85">Stealth Standby</span>
-                </div>
+            <div className="col-span-2 sm:col-span-1 rounded-2xl bg-gradient-to-br from-[#E60026]/25 via-white/[0.06] to-white/[0.04] backdrop-blur-2xl border border-[#FF1E42]/30 p-3.5 shadow-xl flex flex-col justify-between">
+              <div className="flex items-center justify-between text-[10px] tracking-widest uppercase text-[#FF758F] font-semibold">
+                <span>Quick Studio</span>
+                <Sparkles className="w-3.5 h-3.5" />
               </div>
-            )}
+              <div className="mt-2 flex items-center gap-2">
+                <button
+                  onClick={e => {
+                    const r = e.currentTarget.getBoundingClientRect();
+                    launch('rendre', { x: r.left + r.width / 2, y: r.top + r.height / 2 });
+                  }}
+                  className="flex-1 py-1.5 px-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-medium text-white transition text-left"
+                >
+                  + 3D in Rendre
+                </button>
+                <button
+                  onClick={e => {
+                    const r = e.currentTarget.getBoundingClientRect();
+                    launch('cutline', { x: r.left + r.width / 2, y: r.top + r.height / 2 });
+                  }}
+                  className="flex-1 py-1.5 px-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-medium text-white transition text-left"
+                >
+                  + Edit Cutline
+                </button>
+              </div>
+              <div className="mt-1.5 text-[11px] text-white/55">
+                Under-display cam: <span className="text-white/85">Stealth Standby</span>
+              </div>
+            </div>
           </div>
         )}
       </div>
 
       {/* App Icon Grid */}
-      <div
-        className={`w-full mx-auto my-auto overflow-y-auto py-3 z-[15] transition-all duration-500 ${
-          isDesktop ? 'max-w-xs ml-0 grid grid-cols-3 gap-y-4 gap-x-2' : `max-w-3xl grid ${grid} gap-y-5 gap-x-3`
-        }`}
-      >
-        {filtered.map(id => {
-          const isRunning = windows.some(w => w.id === id && !w.minimized);
-          return (
-            <div key={id} className="flex flex-col items-center">
-              <AppIconById
-                id={id}
-                size={60}
-                onClick={origin => launch(id, origin)}
-                wiggle={wiggle}
-                onRemove={installed.some(a => a.id === id) ? () => { uninstall(id); setWiggle(false); } : undefined}
-                badge={id === 'ping' ? unread : undefined}
-              />
-              {isRunning && <span className="w-1.5 h-1.5 rounded-full bg-[#FF1E42] mt-1" />}
-            </div>
-          );
-        })}
+      <div className={`w-full max-w-3xl mx-auto my-auto overflow-y-auto py-3 z-[15] grid ${grid} gap-y-5 gap-x-3`}>
+        {filtered.map(id => (
+          <div key={id} className="flex flex-col items-center">
+            <AppIconById
+              id={id}
+              size={60}
+              onClick={origin => launch(id, origin)}
+              wiggle={wiggle}
+              onRemove={installed.some(a => a.id === id) ? () => { uninstall(id); setWiggle(false); } : undefined}
+              badge={id === 'ping' ? unread : undefined}
+            />
+          </div>
+        ))}
       </div>
 
       {/* Floating Glass Dock (Tablet Mode) */}
-      {!isDesktop && (
-        <div className="fixed bottom-4 inset-x-0 flex justify-center z-[20]">
-          <div className="rounded-[28px] bg-white/[0.11] backdrop-blur-2xl border border-white/20 shadow-[0_16px_40px_rgba(0,0,0,0.65)] px-4 sm:px-5 py-2.5 flex items-center gap-3.5 sm:gap-4">
-            {dock.map(id => (
-              <AppIconById
-                key={id}
-                id={id}
-                size={52}
-                hideLabel
-                onClick={origin => launch(id, origin)}
-                badge={id === 'ping' ? unread : undefined}
-              />
-            ))}
-          </div>
+      <div className="fixed bottom-4 inset-x-0 flex justify-center z-[20]">
+        <div className="rounded-[28px] bg-white/[0.11] backdrop-blur-2xl border border-white/20 shadow-[0_16px_40px_rgba(0,0,0,0.65)] px-4 sm:px-5 py-2.5 flex items-center gap-3.5 sm:gap-4">
+          {dock.map(id => (
+            <AppIconById
+              key={id}
+              id={id}
+              size={52}
+              hideLabel
+              onClick={origin => launch(id, origin)}
+              badge={id === 'ping' ? unread : undefined}
+            />
+          ))}
         </div>
-      )}
+      </div>
     </div>
   );
 }
