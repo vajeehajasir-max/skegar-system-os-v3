@@ -9,6 +9,8 @@ import { ApertureCam } from './shell/ApertureCam';
 import { WindowFrame, Taskbar } from './shell/WindowManager';
 import { StatusBar } from './shell/ControlCenter';
 import { Wallpaper } from './shell/Wallpaper';
+import { WelcomeScreen } from './shell/WelcomeScreen';
+import { getActiveSession } from './os/firebase';
 
 import { Rotary } from './apps/Rotary';
 import { Shutter } from './apps/Shutter';
@@ -87,12 +89,19 @@ function RealThirdPartyLauncher({ id }: { id: string }) {
   const isNativeHardware = Boolean(window.skegarHardware?.isNativeLinux);
 
   const launchRealApp = () => {
-    if (window.skegarHardware?.launchApp) {
-      window.skegarHardware.launchApp({ id, url: spec.url, linuxCmd: spec.linuxCmd });
-      return;
-    }
-    window.open(spec.url, '_blank', 'noopener,noreferrer');
-  };
+  const session = getActiveSession();
+  let finalUrl = spec.url;
+  if (session?.linkedGoogle && spec.publisher.includes('Google')) {
+    const sep = finalUrl.includes('?') ? '&' : '?';
+    finalUrl = `${finalUrl}${sep}authuser=${encodeURIComponent(session.linkedGoogle)}`;
+  }
+  if (window.skegarHardware?.launchApp) {
+    window.skegarHardware.launchApp({ id, url: finalUrl, linuxCmd: spec.linuxCmd });
+    return;
+  }
+  window.open(finalUrl, '_blank', 'noopener,noreferrer');
+};
+
 
   // If the real web app allows live framing (e.g., Photopea, Excalidraw), render the real live app directly inside SkEGAR
   if (spec.embeddable || isNativeHardware) {
@@ -208,6 +217,7 @@ function SkegarShell() {
     windows,
     setWindows,
   } = useOS();
+  const [hasSession, setHasSession] = React.useState<boolean>(() => Boolean(getActiveSession()));
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -261,6 +271,7 @@ function SkegarShell() {
       <ApertureCam />
 
       {!booted && <BootScreen onDone={() => setBooted(true)} />}
+      {booted && !hasSession && <WelcomeScreen onSignedIn={() => setHasSession(true)} />}
 
       {booted && locked && <LockScreen onUnlock={() => setLocked(false)} />}
 
