@@ -1,5 +1,3 @@
-import { AccountSecurityCard } from '../shell/AccountSecurityCard';
-
 import React, { useMemo, useState } from 'react';
 import {
   Battery, Bluetooth, Cpu, Info, Keyboard, LayoutGrid, Lock, Monitor, Moon, Palette,
@@ -112,7 +110,8 @@ export function Console() {
          </div>
        </div>
      </div>
-       </>
+        <AccountSecurityCard />
+     </>
      ),
     wallpaper: <WallpaperGallery />,
     connect: (
