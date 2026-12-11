@@ -1,3 +1,5 @@
+import { AccountSecurityCard } from '../shell/AccountSecurityCard';
+
 import React, { useMemo, useState } from 'react';
 import {
   Battery, Bluetooth, Cpu, Info, Keyboard, LayoutGrid, Lock, Monitor, Moon, Palette,
@@ -8,6 +10,7 @@ import { Slider, Toggle } from '../os/ui';
 import { sound } from '../os/sound';
 import { byId } from '../os/catalog';
 import { WallpaperGallery } from '../shell/WallpaperGallery';
+import { AccountSecurityCard } from '../shell/AccountSecurityCard';
 import type { Category } from '../os/types';
 
 const CATS = [
