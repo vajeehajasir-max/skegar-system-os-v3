@@ -8,7 +8,7 @@ import { byId } from './catalog';
 
 export interface SkegarAccount {
   displayName: string;
-  handle: string; // e.g. "ilan" -> "ilan@skegar.one"
+  handle: string;
   avatar?: string;
   tier: string;
 }
@@ -31,7 +31,7 @@ const load = <T,>(k: string, d: T): T => {
 const save = (k: string, v: unknown) => {
   try {
     localStorage.setItem(K(k), JSON.stringify(v));
-  } catch { /* full */ }
+  } catch { /* storage quota */ }
 };
 
 const DEFAULT_SETTINGS: Settings = {
@@ -63,10 +63,16 @@ interface Ctx {
   uninstall: (id: string) => void;
   photos: Photo[];
   addPhoto: (p: Photo) => void;
+  deletePhoto: (id: string) => void;
   files: StashFile[];
   addFile: (f: StashFile) => void;
+  updateFile: (id: string, patch: Partial<StashFile>) => void;
   trashFile: (id: string) => void;
   restoreFile: (id: string) => void;
+  deleteFileForever: (id: string) => void;
+  activeFile: StashFile | null;
+  openFileInApp: (file: StashFile) => void;
+  clearActiveFile: () => void;
   conversations: Conversation[];
   setConversations: React.Dispatch<React.SetStateAction<Conversation[]>>;
   models: RendreModel[];
@@ -103,6 +109,7 @@ export function OSProvider({ children }: { children: React.ReactNode }) {
   const [installedIds, setInstalledIds] = useState<string[]>(() => load('installed', []));
   const [photos, setPhotos] = useState<Photo[]>(() => load('photos', []));
   const [files, setFiles] = useState<StashFile[]>(() => load('files', []));
+  const [activeFile, setActiveFile] = useState<StashFile | null>(null);
   const [conversations, setConversations] = useState<Conversation[]>(() => load('convs', []));
   const [models, setModels] = useState<RendreModel[]>(() => load('models', []));
   const [notifs, setNotifs] = useState<Notif[]>([]);
@@ -116,7 +123,7 @@ export function OSProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => save('settings', settings), [settings]);
   useEffect(() => save('installed', installedIds), [installedIds]);
   useEffect(() => save('photos', photos.slice(0, 60)), [photos]);
-  useEffect(() => save('files', files), [files]);
+  useEffect(() => save('files', files.slice(0, 80)), [files]);
   useEffect(() => save('convs', conversations), [conversations]);
   useEffect(() => save('models', models), [models]);
 
@@ -127,6 +134,15 @@ export function OSProvider({ children }: { children: React.ReactNode }) {
 
   const cleanHandle = (account.handle || 'user').toLowerCase().replace(/[^a-z0-9._-]/g, '') || 'user';
   const skegarAddress = `${cleanHandle}@skegar.one`;
+
+  const openFileInApp = (file: StashFile) => {
+    setActiveFile(file);
+    if (file.kind === 'image') setOpenApp('imagery');
+    else if (file.kind === 'timeline' || file.kind === 'video') setOpenApp('cutline');
+    else if (file.kind === 'glb' || file.kind === 'blend') setOpenApp('rendre');
+    else if (file.kind === 'audio') setOpenApp('rotary');
+    else setOpenApp('stash');
+  };
 
   const value: Ctx = {
     account,
@@ -139,11 +155,18 @@ export function OSProvider({ children }: { children: React.ReactNode }) {
     installed,
     install: app => { setInstalledIds(ids => (ids.includes(app.id) ? ids : [...ids, app.id])); sound.pop(); },
     uninstall: id => setInstalledIds(ids => ids.filter(x => x !== id)),
-    photos, addPhoto: p => setPhotos(ps => [p, ...ps]),
+    photos,
+    addPhoto: p => setPhotos(ps => [p, ...ps]),
+    deletePhoto: id => setPhotos(ps => ps.filter(p => p.id !== id)),
     files,
     addFile: f => setFiles(fs => [f, ...fs]),
+    updateFile: (id, patch) => setFiles(fs => fs.map(f => (f.id === id ? { ...f, ...patch } : f))),
     trashFile: id => setFiles(fs => fs.map(f => (f.id === id ? { ...f, folder: 'trash' } : f))),
     restoreFile: id => setFiles(fs => fs.map(f => (f.id === id ? { ...f, folder: 'onmy' } : f))),
+    deleteFileForever: id => setFiles(fs => fs.filter(f => f.id !== id)),
+    activeFile,
+    openFileInApp,
+    clearActiveFile: () => setActiveFile(null),
     conversations, setConversations,
     models,
     addModel: m => setModels(ms => [m, ...ms]),
