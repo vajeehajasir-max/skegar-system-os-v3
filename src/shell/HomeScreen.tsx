@@ -24,14 +24,15 @@ import {
 } from 'lucide-react';
 import { useOS } from '../os/store';
 import { byId } from '../os/catalog';
+import { sound } from '../os/sound';
 import type { AppId } from '../os/types';
 
 function SkegarVectorIcon({ id, fallback }: { id: string; fallback?: { glyph: string; bg: string; fg?: string } }) {
   switch (id) {
     case 'rotary':
       return (
-        <div className="w-full h-full rounded-[24%] bg-gradient-to-br from-[#FF1E42] via-[#C8001E] to-[#3B0008] p-2.5 flex items-center justify-center relative overflow-hidden border border-white/20">
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_20%,rgba(255,255,255,0.4),transparent_60%)]" />
+        <div className="w-full h-full rounded-[24%] bg-gradient-to-br from-[#FF1E42] via-[#C8001E] to-[#3B0008] p-2.5 flex items-center justify-center relative overflow-hidden border border-white/25">
+          <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_20%,rgba(255,255,255,0.45),transparent_60%)]" />
           <svg viewBox="0 0 48 48" className="w-full h-full drop-shadow">
             <circle cx="24" cy="24" r="18" fill="none" stroke="rgba(255,255,255,0.9)" strokeWidth="2.4" />
             <circle cx="24" cy="24" r="7" fill="rgba(10,10,14,0.7)" stroke="rgba(255,255,255,0.55)" strokeWidth="1.5" />
@@ -53,8 +54,8 @@ function SkegarVectorIcon({ id, fallback }: { id: string; fallback?: { glyph: st
 
     case 'ping':
       return (
-        <div className="w-full h-full rounded-[24%] bg-gradient-to-br from-[#FF3B5C] via-[#D90429] to-[#2B050D] p-2.5 flex items-center justify-center relative overflow-hidden border border-white/20">
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_25%_20%,rgba(255,255,255,0.38),transparent_55%)]" />
+        <div className="w-full h-full rounded-[24%] bg-gradient-to-br from-[#FF3B5C] via-[#D90429] to-[#2B050D] p-2.5 flex items-center justify-center relative overflow-hidden border border-white/25">
+          <div className="absolute inset-0 bg-[radial-gradient(circle_at_25%_20%,rgba(255,255,255,0.4),transparent_55%)]" />
           <svg viewBox="0 0 48 48" className="w-full h-full">
             <path
               d="M10 22c0-7.2 6.3-13 14-13s14 5.8 14 13-6.3 13-14 13c-2.3 0-4.5-.5-6.4-1.4L10 37l2.2-6.5C10.8 28.2 10 25.2 10 22z"
@@ -69,8 +70,8 @@ function SkegarVectorIcon({ id, fallback }: { id: string; fallback?: { glyph: st
 
     case 'shutter':
       return (
-        <div className="w-full h-full rounded-[24%] bg-gradient-to-br from-[#2B2D38] via-[#14151C] to-[#07070A] border border-white/20 p-2.5 flex items-center justify-center relative overflow-hidden">
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_20%,rgba(255,255,255,0.25),transparent_60%)]" />
+        <div className="w-full h-full rounded-[24%] bg-gradient-to-br from-[#2B2D38] via-[#14151C] to-[#07070A] border border-white/25 p-2.5 flex items-center justify-center relative overflow-hidden">
+          <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_20%,rgba(255,255,255,0.28),transparent_60%)]" />
           <svg viewBox="0 0 48 48" className="w-full h-full">
             <circle cx="24" cy="24" r="17" fill="#090A0E" stroke="rgba(255,255,255,0.5)" strokeWidth="2" />
             <circle cx="24" cy="24" r="11" fill="#172554" stroke="#FF1E42" strokeWidth="1.8" />
@@ -82,7 +83,7 @@ function SkegarVectorIcon({ id, fallback }: { id: string; fallback?: { glyph: st
 
     case 'imagery':
       return (
-        <div className="w-full h-full rounded-[24%] bg-gradient-to-br from-[#F8FAFC] via-[#CBD5E1] to-[#64748B] p-2.5 flex items-center justify-center relative overflow-hidden border border-white/30">
+        <div className="w-full h-full rounded-[24%] bg-gradient-to-br from-[#F8FAFC] via-[#CBD5E1] to-[#64748B] p-2.5 flex items-center justify-center relative overflow-hidden border border-white/35">
           <svg viewBox="0 0 48 48" className="w-full h-full">
             <rect x="8" y="10" width="32" height="28" rx="6" fill="#0F172A" />
             <circle cx="17.5" cy="18.5" r="3.2" fill="#FF2A54" />
@@ -93,8 +94,8 @@ function SkegarVectorIcon({ id, fallback }: { id: string; fallback?: { glyph: st
 
     case 'cutline':
       return (
-        <div className="w-full h-full rounded-[24%] bg-gradient-to-br from-[#7C3AED] via-[#4F46E5] to-[#1E1B4B] p-2.5 flex items-center justify-center relative overflow-hidden border border-white/20">
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_25%_20%,rgba(255,255,255,0.32),transparent_60%)]" />
+        <div className="w-full h-full rounded-[24%] bg-gradient-to-br from-[#7C3AED] via-[#4F46E5] to-[#1E1B4B] p-2.5 flex items-center justify-center relative overflow-hidden border border-white/25">
+          <div className="absolute inset-0 bg-[radial-gradient(circle_at_25%_20%,rgba(255,255,255,0.35),transparent_60%)]" />
           <svg viewBox="0 0 48 48" className="w-full h-full">
             <rect x="8" y="12" width="32" height="24" rx="5" fill="rgba(10,10,20,0.55)" stroke="rgba(255,255,255,0.8)" strokeWidth="2" />
             <line x1="24" y1="7" x2="24" y2="41" stroke="#FF2A54" strokeWidth="2.5" strokeLinecap="round" />
@@ -106,7 +107,7 @@ function SkegarVectorIcon({ id, fallback }: { id: string; fallback?: { glyph: st
     case 'rendre':
       return (
         <div className="w-full h-full rounded-[24%] bg-gradient-to-br from-[#18181B] via-[#27272A] to-[#09090B] border border-[#FF1E42]/60 p-2.5 flex items-center justify-center relative overflow-hidden">
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_20%,rgba(255,30,66,0.4),transparent_65%)]" />
+          <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_20%,rgba(255,30,66,0.42),transparent_65%)]" />
           <svg viewBox="0 0 48 48" className="w-full h-full">
             <polygon
               points="24,7 39,15.5 39,32.5 24,41 9,32.5 9,15.5"
@@ -123,8 +124,8 @@ function SkegarVectorIcon({ id, fallback }: { id: string; fallback?: { glyph: st
 
     case 'stash':
       return (
-        <div className="w-full h-full rounded-[24%] bg-gradient-to-br from-[#0EA5E9] via-[#0284C7] to-[#0C4A6E] p-2.5 flex items-center justify-center relative overflow-hidden border border-white/20">
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_25%_20%,rgba(255,255,255,0.38),transparent_60%)]" />
+        <div className="w-full h-full rounded-[24%] bg-gradient-to-br from-[#0EA5E9] via-[#0284C7] to-[#0C4A6E] p-2.5 flex items-center justify-center relative overflow-hidden border border-white/25">
+          <div className="absolute inset-0 bg-[radial-gradient(circle_at_25%_20%,rgba(255,255,255,0.4),transparent_60%)]" />
           <svg viewBox="0 0 48 48" className="w-full h-full">
             <path d="M8 16a4 4 0 014-4h8l4 4h12a4 4 0 014 4v14a4 4 0 01-4 4H12a4 4 0 01-4-4V16z" fill="rgba(255,255,255,0.95)" />
             <rect x="14" y="23" width="20" height="3" rx="1.5" fill="#0284C7" />
@@ -136,7 +137,7 @@ function SkegarVectorIcon({ id, fallback }: { id: string; fallback?: { glyph: st
     case 'depot':
       return (
         <div className="w-full h-full rounded-[24%] bg-gradient-to-br from-[#E60026] via-[#990019] to-[#1A0005] border border-white/25 p-2.5 flex items-center justify-center relative overflow-hidden">
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_20%,rgba(255,255,255,0.35),transparent_60%)]" />
+          <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_20%,rgba(255,255,255,0.38),transparent_60%)]" />
           <svg viewBox="0 0 48 48" className="w-full h-full">
             <rect x="11" y="16" width="26" height="23" rx="5" fill="rgba(255,255,255,0.95)" />
             <path d="M18 16v-3a6 6 0 0112 0v3" fill="none" stroke="#FFFFFF" strokeWidth="2.6" strokeLinecap="round" />
@@ -147,8 +148,8 @@ function SkegarVectorIcon({ id, fallback }: { id: string; fallback?: { glyph: st
 
     case 'console':
       return (
-        <div className="w-full h-full rounded-[24%] bg-gradient-to-br from-[#52525B] via-[#27272A] to-[#09090B] border border-white/20 p-2.5 flex items-center justify-center relative overflow-hidden">
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_20%,rgba(255,255,255,0.28),transparent_60%)]" />
+        <div className="w-full h-full rounded-[24%] bg-gradient-to-br from-[#52525B] via-[#27272A] to-[#09090B] border border-white/25 p-2.5 flex items-center justify-center relative overflow-hidden">
+          <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_20%,rgba(255,255,255,0.3),transparent_60%)]" />
           <svg viewBox="0 0 48 48" className="w-full h-full">
             <circle cx="24" cy="24" r="13" fill="none" stroke="rgba(255,255,255,0.88)" strokeWidth="2.4" strokeDasharray="5 3" />
             <circle cx="24" cy="24" r="6" fill="#FF1E42" stroke="#FFFFFF" strokeWidth="1.8" />
@@ -182,7 +183,7 @@ function SkegarVectorIcon({ id, fallback }: { id: string; fallback?: { glyph: st
       const IconComp = IconMap[kind] || Globe;
       return (
         <div
-          className="w-full h-full rounded-[24%] p-2.5 flex items-center justify-center relative overflow-hidden border border-white/20"
+          className="w-full h-full rounded-[24%] p-2.5 flex items-center justify-center relative overflow-hidden border border-white/25"
           style={{
             background: fallback?.bg || 'linear-gradient(135deg, #E60026, #0B0B10 92%)',
             color: fallback?.fg || '#FFFFFF',
@@ -221,7 +222,7 @@ export function AppIconById({
 }: {
   id: AppId;
   size?: number;
-  onClick?: () => void;
+  onClick?: (origin?: { x: number; y: number }) => void;
   wiggle?: boolean;
   springPop?: boolean;
   onRemove?: () => void;
@@ -245,7 +246,7 @@ export function AppIconById({
             e.stopPropagation();
             onRemove();
           }}
-          className="absolute -top-1.5 -left-1.5 z-20 w-5 h-5 rounded-full bg-white/90 text-black flex items-center justify-center shadow-md hover:scale-110 transition"
+          className="absolute -top-1.5 -left-1.5 z-20 w-5 h-5 rounded-full bg-white/95 text-black flex items-center justify-center shadow-md hover:scale-110 transition"
         >
           <X size={11} strokeWidth={3} />
         </button>
@@ -256,10 +257,20 @@ export function AppIconById({
         </span>
       )}
       <button
-        onClick={onClick}
-        style={{ width: size, height: size }}
-        className={`rounded-[24%] shadow-[0_12px_28px_rgba(0,0,0,0.5)] transition-transform duration-200 group-hover:scale-105 group-active:scale-95 focus:outline-none ${
-          wiggle ? 'animate-pulse' : ''
+        onClick={e => {
+          const rect = e.currentTarget.getBoundingClientRect();
+          onClick?.({
+            x: Math.round(rect.left + rect.width / 2),
+            y: Math.round(rect.top + rect.height / 2),
+          });
+        }}
+        style={{
+          width: size,
+          height: size,
+          transitionTimingFunction: 'cubic-bezier(0.22, 1.45, 0.36, 1)',
+        }}
+        className={`rounded-[24%] shadow-[0_12px_28px_rgba(0,0,0,0.5)] transition-transform duration-300 group-hover:scale-108 group-hover:-translate-y-0.5 group-active:scale-90 focus:outline-none ${
+          wiggle ? 'wiggle' : ''
         }`}
       >
         <SkegarVectorIcon id={id} fallback={meta as { glyph: string; bg: string; fg?: string }} />
@@ -273,9 +284,22 @@ export function AppIconById({
   );
 }
 
-export function HomeScreen() {
+export function HomeScreen({
+  onLaunchApp,
+  dimmed,
+}: {
+  onLaunchApp?: (id: AppId, origin?: { x: number; y: number }) => void;
+  dimmed?: boolean;
+}) {
   const { installed, setOpenApp, wiggle, setWiggle, uninstall, mode, setMode, settings, conversations, windows } = useOS();
   const [query, setQuery] = useState('');
+
+  const launch = (id: AppId, origin?: { x: number; y: number }) => {
+    if (wiggle) return;
+    sound.pop();
+    if (onLaunchApp) onLaunchApp(id, origin);
+    else setOpenApp(id);
+  };
 
   const grid = settings.grid === '4x5' ? 'grid-cols-4' : 'grid-cols-5 sm:grid-cols-6';
   const home: AppId[] = ['rotary', 'ping', 'shutter', 'imagery', 'cutline', 'rendre', 'stash', 'console'];
@@ -299,10 +323,18 @@ export function HomeScreen() {
 
   return (
     <div
-      className="absolute inset-0 overflow-hidden flex flex-col justify-between pt-11 pb-24 px-5 sm:px-8"
+      style={{
+        transform: dimmed ? 'scale(0.92)' : 'scale(1)',
+        filter: dimmed ? 'blur(14px) brightness(0.65)' : 'none',
+        opacity: dimmed ? 0.55 : 1,
+        transitionTimingFunction: 'cubic-bezier(0.22, 1.25, 0.36, 1)',
+      }}
+      className="absolute inset-0 overflow-hidden flex flex-col justify-between pt-11 pb-24 px-5 sm:px-8 transition-all duration-500"
       onContextMenu={e => {
-        e.preventDefault();
-        setWiggle(!wiggle);
+        if (!isDesktop) {
+          e.preventDefault();
+          setWiggle(!wiggle);
+        }
       }}
     >
       {wiggle && <div className="fixed inset-0 bg-black/35 z-[10]" onClick={() => setWiggle(false)} />}
@@ -342,7 +374,7 @@ export function HomeScreen() {
               <div className="mt-1.5 text-[11px] text-white/55 flex items-center justify-between">
                 <span>{isDesktop ? 'Workstation Desktop' : 'Tablet Touch UI'}</span>
                 <button
-                  onClick={() => setMode(isDesktop ? 'tablet' : 'desktop')}
+                  onClick={() => { sound.pop(); setMode(isDesktop ? 'tablet' : 'desktop'); }}
                   className="text-[#FF4D6A] hover:underline font-medium"
                 >
                   {isDesktop ? 'Undock' : 'Morph Desktop'}
@@ -383,13 +415,19 @@ export function HomeScreen() {
                 </div>
                 <div className="mt-2 flex items-center gap-2">
                   <button
-                    onClick={() => setOpenApp('rendre')}
+                    onClick={e => {
+                      const r = e.currentTarget.getBoundingClientRect();
+                      launch('rendre', { x: r.left + r.width / 2, y: r.top + r.height / 2 });
+                    }}
                     className="flex-1 py-1.5 px-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-medium text-white transition text-left"
                   >
                     + 3D in Rendre
                   </button>
                   <button
-                    onClick={() => setOpenApp('cutline')}
+                    onClick={e => {
+                      const r = e.currentTarget.getBoundingClientRect();
+                      launch('cutline', { x: r.left + r.width / 2, y: r.top + r.height / 2 });
+                    }}
                     className="flex-1 py-1.5 px-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-medium text-white transition text-left"
                   >
                     + Edit Cutline
@@ -417,7 +455,7 @@ export function HomeScreen() {
               <AppIconById
                 id={id}
                 size={60}
-                onClick={() => !wiggle && setOpenApp(id)}
+                onClick={origin => launch(id, origin)}
                 wiggle={wiggle}
                 onRemove={installed.some(a => a.id === id) ? () => { uninstall(id); setWiggle(false); } : undefined}
                 badge={id === 'ping' ? unread : undefined}
@@ -431,14 +469,14 @@ export function HomeScreen() {
       {/* Floating Glass Dock (Tablet Mode) */}
       {!isDesktop && (
         <div className="fixed bottom-4 inset-x-0 flex justify-center z-[20]">
-          <div className="rounded-[28px] bg-white/[0.1] backdrop-blur-2xl border border-white/20 shadow-[0_16px_40px_rgba(0,0,0,0.65)] px-4 sm:px-5 py-2.5 flex items-center gap-3.5 sm:gap-4">
+          <div className="rounded-[28px] bg-white/[0.11] backdrop-blur-2xl border border-white/20 shadow-[0_16px_40px_rgba(0,0,0,0.65)] px-4 sm:px-5 py-2.5 flex items-center gap-3.5 sm:gap-4">
             {dock.map(id => (
               <AppIconById
                 key={id}
                 id={id}
                 size={52}
                 hideLabel
-                onClick={() => setOpenApp(id)}
+                onClick={origin => launch(id, origin)}
                 badge={id === 'ping' ? unread : undefined}
               />
             ))}
