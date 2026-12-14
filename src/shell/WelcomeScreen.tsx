@@ -47,8 +47,8 @@ export function WelcomeScreen({ onSignedIn }: { onSignedIn: (profile: SkegarClou
         tier: 'SkEGAR One · Cloud Sync',
       });
       onSignedIn(res.profile);
-    } catch {
-      setError('Could not connect to SkEGAR Cloud. Check your Firebase config.');
+        } catch (err) {
+      setError(err instanceof Error ? err.message : 'Cloud connection error.');
     } finally {
       setLoading(false);
     }
@@ -69,8 +69,8 @@ export function WelcomeScreen({ onSignedIn }: { onSignedIn: (profile: SkegarClou
         tier: 'SkEGAR One · Cloud Sync',
       });
       onSignedIn(res.profile);
-    } catch {
-      setError('Could not connect to SkEGAR Cloud. Check your Firebase config.');
+    }    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Cloud connection error.');
     } finally {
       setLoading(false);
     }
