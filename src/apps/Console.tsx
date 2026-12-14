@@ -19,20 +19,23 @@ export interface WifiNetwork {
   autoJoin: boolean;
 }
 
-declare global {
-  interface Window {
-    skegarHardware?: {
-      isNativeLinux?: boolean;
-      launchApp?: (payload: { id: string; url: string; linuxCmd?: string }) => void;
-      wifi?: {
-        getState: () => Promise<{ enabled: boolean; networks: WifiNetwork[] }>;
-        setRadio: (enabled: boolean) => Promise<boolean>;
-        connect: (ssid: string, password?: string, autoJoin?: boolean) => Promise<{ ok: boolean; error?: string }>;
-        setAutoJoin: (ssid: string, autoJoin: boolean) => Promise<void>;
-        forget: (ssid: string) => Promise<void>;
+interface SkegarWifiBridge {
+  getState: () => Promise<{ enabled: boolean; networks: WifiNetwork[] }>;
+  setRadio: (enabled: boolean) => Promise<boolean>;
+  connect: (ssid: string, password?: string, autoJoin?: boolean) => Promise<{ ok: boolean; error?: string }>;
+  setAutoJoin: (ssid: string, autoJoin: boolean) => Promise<void>;
+  forget: (ssid: string) => Promise<void>;
+}
+
+function getHardwareBridge() {
+  return (
+    window as unknown as {
+      skegarHardware?: {
+        isNativeLinux?: boolean;
+        wifi?: SkegarWifiBridge;
       };
-    };
-  }
+    }
+  ).skegarHardware;
 }
 
 const CATS = [
@@ -77,9 +80,9 @@ export function Console() {
   const [checking, setChecking] = useState(false);
   const [upToDate, setUpToDate] = useState(false);
 
-  // Real Hardware + Synced Wi-Fi State
-  const nativeWifi = window.skegarHardware?.wifi;
-  const isNativeLinux = Boolean(window.skegarHardware?.isNativeLinux && nativeWifi);
+  const hw = getHardwareBridge();
+  const nativeWifi = hw?.wifi;
+  const isNativeLinux = Boolean(hw?.isNativeLinux && nativeWifi);
   const [scanningWifi, setScanningWifi] = useState(false);
   const [joiningSsid, setJoiningSsid] = useState<string | null>(null);
   const [wifiPassword, setWifiPassword] = useState('');
@@ -97,7 +100,7 @@ export function Console() {
         secured: true,
         connected: navigator.onLine,
         saved: true,
-        autoJoin: true, // Inherits device host auto-join automatically
+        autoJoin: true,
       },
       { ssid: 'SkEGAR-Studio-5G', signal: 88, secured: true, connected: false, saved: false, autoJoin: true },
       { ssid: 'Workstation-Mesh', signal: 74, secured: true, connected: false, saved: false, autoJoin: false },
@@ -105,14 +108,12 @@ export function Console() {
     ];
   });
 
-  // Save network auto-join & known networks locally
   useEffect(() => {
     try {
       localStorage.setItem(WIFI_STORAGE_KEY, JSON.stringify(networks));
     } catch {}
   }, [networks]);
 
-  // Sync with real Linux NetworkManager (nmcli) or browser online status
   const refreshWifi = async () => {
     setScanningWifi(true);
     setWifiError(null);
@@ -120,7 +121,6 @@ export function Console() {
       if (nativeWifi) {
         const state = await nativeWifi.getState();
         update({ wifi: state.enabled, airplane: false });
-        // Any network already saved & auto-join on the Linux host stays auto-join in SkEGAR
         setNetworks(
           state.networks.map(n => ({
             ...n,
@@ -171,7 +171,6 @@ export function Console() {
         body: 'Disconnected in SkEGAR (Browser sandbox prevents cutting host OS radio until Linux bridge is active).',
       });
     } else {
-      // Auto-rejoin highest signal saved network with autoJoin enabled
       setNetworks(ns => {
         const autoTarget = ns.find(n => n.saved && n.autoJoin);
         return ns.map(n => ({ ...n, connected: Boolean(autoTarget && n.ssid === autoTarget.ssid) }));
@@ -230,7 +229,6 @@ export function Console() {
     );
   };
 
-  // Interactive System Terminal State
   const [cmd, setCmd] = useState('');
   const [logs, setLogs] = useState<string[]>([
     'SkEGAR OS Kernel v1.0.26 (tty1) — Connected to Stash VFS, Wi-Fi Stack & App Launcher',
@@ -499,7 +497,6 @@ export function Console() {
           <Row label="VPN"><Toggle on={settings.vpn} onChange={v => { sound.click(); update({ vpn: v }); }} /></Row>
         </Group>
 
-        {/* Nearby & Saved Wi-Fi Networks */}
         <div className="mb-5">
           <div className="flex items-center justify-between px-1 mb-1.5">
             <span className="text-[10px] uppercase tracking-wider text-white/40">
@@ -580,7 +577,6 @@ export function Console() {
                       )}
                     </div>
 
-                    {/* Password Prompt for Joining New Secured Network */}
                     {joiningSsid === net.ssid && (
                       <div className="flex items-center gap-2 pt-1">
                         <input
