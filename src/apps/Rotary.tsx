@@ -1,9 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   Bell,
   Check,
   Clock,
   Delete,
+  Globe,
   Mic,
   MicOff,
   Phone,
@@ -12,6 +14,7 @@ import {
   PhoneOff,
   Plus,
   Search,
+  ShieldCheck,
   User,
   Users,
   Video,
@@ -23,7 +26,95 @@ import { useOS } from '../os/store';
 import { sound } from '../os/sound';
 import { listRegisteredAccounts, type SkegarCloudProfile } from '../os/firebase';
 
-type Tab = 'dial' | 'recents' | 'contacts' | 'ringtones';
+type Tab = 'dial' | 'recents' | 'contacts' | 'services' | 'ringtones';
+type RegionCode = 'AE' | 'SA' | 'IN' | 'US' | 'GB' | 'EU';
+type CallServiceId = 'botim' | 'whatsapp' | 'facetime' | 'meet' | 'carrier';
+
+interface RegionSpec {
+  code: RegionCode;
+  name: string;
+  dialPrefix: string;
+  recommended: CallServiceId;
+  restricted: Partial<Record<CallServiceId, string>>;
+}
+
+const REGIONS: Record<RegionCode, RegionSpec> = {
+  AE: {
+    code: 'AE',
+    name: 'United Arab Emirates',
+    dialPrefix: '+971',
+    recommended: 'botim',
+    restricted: {
+      whatsapp: 'WhatsApp voice & video calling is restricted by UAE telecom regulations (TDRA).',
+      facetime: 'FaceTime calling is restricted in the United Arab Emirates.',
+    },
+  },
+  SA: {
+    code: 'SA',
+    name: 'Saudi Arabia',
+    dialPrefix: '+966',
+    recommended: 'whatsapp',
+    restricted: {},
+  },
+  IN: {
+    code: 'IN',
+    name: 'India',
+    dialPrefix: '+91',
+    recommended: 'whatsapp',
+    restricted: {},
+  },
+  US: {
+    code: 'US',
+    name: 'United States',
+    dialPrefix: '+1',
+    recommended: 'facetime',
+    restricted: {},
+  },
+  GB: {
+    code: 'GB',
+    name: 'United Kingdom',
+    dialPrefix: '+44',
+    recommended: 'facetime',
+    restricted: {},
+  },
+  EU: {
+    code: 'EU',
+    name: 'Europe',
+    dialPrefix: '+49',
+    recommended: 'whatsapp',
+    restricted: {},
+  },
+};
+
+interface CallServiceSpec {
+  id: CallServiceId;
+  name: string;
+  tagline: string;
+  accent: string;
+}
+
+const CALL_SERVICES: CallServiceSpec[] = [
+  { id: 'botim', name: 'BOTIM', tagline: 'TDRA-licensed HD voice & video calling (UAE / MENA)', accent: '#00B2FF' },
+  { id: 'facetime', name: 'FaceTime', tagline: 'Apple FaceTime Audio & Video handoff', accent: '#34C759' },
+  { id: 'whatsapp', name: 'WhatsApp', tagline: 'End-to-end encrypted WhatsApp voice & video call', accent: '#25D366' },
+  { id: 'meet', name: 'Google Meet', tagline: 'Instant browser & mobile HD call link (Global)', accent: '#4285F4' },
+  { id: 'carrier', name: 'Carrier Wi-Fi (VoWiFi)', tagline: 'Native device phone dialer over Wi-Fi', accent: '#FF1E42' },
+];
+
+function detectInitialRegion(): RegionCode {
+  try {
+    const saved = localStorage.getItem('skegar.rotary.region') as RegionCode | null;
+    if (saved && REGIONS[saved]) return saved;
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+    if (tz.includes('Dubai') || tz.includes('Muscat')) return 'AE';
+    if (tz.includes('Riyadh')) return 'SA';
+    if (tz.includes('Kolkata') || tz.includes('Calcutta')) return 'IN';
+    if (tz.includes('London')) return 'GB';
+    if (tz.includes('America')) return 'US';
+    if (tz.includes('Europe')) return 'EU';
+  } catch {}
+  return 'AE';
+}
 
 interface ContactItem {
   id: string;
@@ -37,21 +128,19 @@ interface CallLog {
   id: string;
   name: string;
   number: string;
+  serviceName: string;
   type: 'outgoing' | 'incoming' | 'missed';
-  viaWifi: boolean;
   duration: string;
   at: string;
 }
 
 const DEFAULT_CONTACTS: ContactItem[] = [
-  { id: 'c1', name: 'SkEGAR Hardware Lab', number: '+971 4 555 0190', tag: 'Dubai · VoWiFi', color: '#E60026' },
+  { id: 'c1', name: 'SkEGAR Hardware Lab', number: '+971 4 555 0190', tag: 'Dubai · Lab', color: '#E60026' },
   { id: 'c2', name: 'Depot Release Desk', number: '+971 4 555 0142', tag: 'Workstation', color: '#0284C7' },
-  { id: 'c3', name: 'Rendre Studio Cloud', number: '+971 50 555 0188', tag: '3D Pipeline', color: '#7C3AED' },
-  { id: 'c4', name: 'Emergency Services', number: '999', tag: 'UAE Emergency', color: '#DC2626' },
+  { id: 'c3', name: 'Rendre Studio Cloud', number: '+971 50 555 0188', tag: 'Mobile', color: '#7C3AED' },
+  { id: 'c4', name: 'UAE Emergency', number: '999', tag: 'Emergency', color: '#DC2626' },
 ];
 
-// Authentic Western Electric Model 500 digit order & angles (0° = 3 o'clock, clockwise)
-// Stopper sits at +28° (approx 4 o'clock). Digits sit counter-clockwise from 1 down to 0.
 const ROTARY_HOLES: Array<{ digit: string; pulses: number; angleDeg: number }> = [
   { digit: '1', pulses: 1, angleDeg: -32 },
   { digit: '2', pulses: 2, angleDeg: -60 },
@@ -65,7 +154,7 @@ const ROTARY_HOLES: Array<{ digit: string; pulses: number; angleDeg: number }> =
   { digit: '0', pulses: 10, angleDeg: -284 },
 ];
 
-const STOPPER_ANGLE = 26; // 4 o'clock finger stop
+const STOPPER_ANGLE = 26;
 
 type RingtoneId = 'classic-bell' | 'crimson-pulse' | 'dubai-horizon' | 'digital-sonar' | 'silent';
 
@@ -77,7 +166,6 @@ const RINGTONES: Array<{ id: RingtoneId; name: string; subtitle: string }> = [
   { id: 'silent', name: 'Silent / Haptic Only', subtitle: 'Visual aperture ring without audio' },
 ];
 
-// Legit Web Audio Synthesizer for Mechanical Pulses, DTMF, & Ringtones
 class RotaryAudioEngine {
   private ctx: AudioContext | null = null;
   private activeTimer: number | null = null;
@@ -142,7 +230,6 @@ class RotaryAudioEngine {
     const now = ctx.currentTime;
 
     if (id === 'classic-bell') {
-      // Classic 20Hz brass hammer strike simulation (two 0.45s bursts)
       [0, 0.55].forEach(offset => {
         for (let i = 0; i < 11; i++) {
           const t = now + offset + i * 0.038;
@@ -236,11 +323,23 @@ export function Rotary() {
   const { settings, pushNotif, setCamActive } = useOS();
   const [tab, setTab] = useState<Tab>('dial');
   const [dialed, setDialed] = useState('');
+
+  const [region, setRegion] = useState<RegionCode>(() => detectInitialRegion());
+  const [service, setService] = useState<CallServiceId>(() => {
+    const saved = localStorage.getItem('skegar.rotary.service') as CallServiceId | null;
+    if (saved && CALL_SERVICES.some(s => s.id === saved)) return saved;
+    return REGIONS[detectInitialRegion()].recommended;
+  });
+  const [regionNotice, setRegionNotice] = useState<{
+    serviceId: CallServiceId;
+    reason: string;
+    pendingTarget?: { number: string; name?: string; isVideo: boolean };
+  } | null>(null);
+
   const [selectedRingtone, setSelectedRingtone] = useState<RingtoneId>(() => {
     return (localStorage.getItem('skegar.rotary.ringtone') as RingtoneId) || 'classic-bell';
   });
 
-  // Mechanical Rotary Wheel State
   const [wheelAngle, setWheelAngle] = useState(0);
   const [activeHole, setActiveHole] = useState<string | null>(null);
   const [returning, setReturning] = useState(false);
@@ -253,7 +352,6 @@ export function Rotary() {
     currentDelta: number;
   } | null>(null);
 
-  // Contacts, Recents & Active Call State
   const [contacts, setContacts] = useState<ContactItem[]>(DEFAULT_CONTACTS);
   const [cloudUsers, setCloudUsers] = useState<SkegarCloudProfile[]>([]);
   const [searchContact, setSearchContact] = useState('');
@@ -262,22 +360,32 @@ export function Rotary() {
   const [showAddContact, setShowAddContact] = useState(false);
 
   const [recents, setRecents] = useState<CallLog[]>([
-    { id: 'r1', name: 'SkEGAR Hardware Lab', number: '+971 4 555 0190', type: 'outgoing', viaWifi: true, duration: '02:14', at: 'Today, 18:40' },
-    { id: 'r2', name: 'Depot Release Desk', number: '+971 4 555 0142', type: 'incoming', viaWifi: true, duration: '05:08', at: 'Yesterday' },
+    { id: 'r1', name: 'SkEGAR Hardware Lab', number: '+971 4 555 0190', serviceName: 'BOTIM', type: 'outgoing', duration: '02:14', at: 'Today, 18:40' },
+    { id: 'r2', name: 'Depot Release Desk', number: '+971 4 555 0142', serviceName: 'Google Meet', type: 'incoming', duration: '05:08', at: 'Yesterday' },
   ]);
 
   const [activeCall, setActiveCall] = useState<{
     name: string;
     number: string;
+    serviceName: string;
     status: 'ringing' | 'connected' | 'incoming';
     isVideo: boolean;
-    viaWifi: boolean;
     seconds: number;
     muted: boolean;
     speaker: boolean;
   } | null>(null);
 
   const wifiCallingReady = Boolean(settings.wifi && !settings.airplane && navigator.onLine);
+  const activeRegion = REGIONS[region];
+  const activeService = CALL_SERVICES.find(s => s.id === service) || CALL_SERVICES[0];
+
+  useEffect(() => {
+    localStorage.setItem('skegar.rotary.region', region);
+  }, [region]);
+
+  useEffect(() => {
+    localStorage.setItem('skegar.rotary.service', service);
+  }, [service]);
 
   useEffect(() => {
     localStorage.setItem('skegar.rotary.ringtone', selectedRingtone);
@@ -287,7 +395,6 @@ export function Rotary() {
     listRegisteredAccounts().then(setCloudUsers).catch(() => {});
   }, []);
 
-  // Call timer + Ringtone lifecycle
   useEffect(() => {
     if (!activeCall) {
       rotaryAudio.stopRingtone();
@@ -301,12 +408,11 @@ export function Rotary() {
     }
 
     if (activeCall.status === 'ringing') {
-      // Simulate ringback tone then connect after 2.4s
       rotaryAudio.playRingtoneOnce('digital-sonar');
       const connectTimer = window.setTimeout(() => {
         setActiveCall(prev => (prev ? { ...prev, status: 'connected' } : null));
         sound.pop();
-      }, 2400);
+      }, 2200);
       return () => {
         window.clearTimeout(connectTimer);
         rotaryAudio.stopRingtone();
@@ -322,7 +428,35 @@ export function Rotary() {
     }
   }, [activeCall?.status, selectedRingtone, setCamActive]);
 
-  // Spring-return animation with authentic mechanical pulse ticks
+  const selectServiceWithRegionCheck = (nextService: CallServiceId) => {
+    sound.click();
+    setService(nextService);
+    const restrictionMsg = activeRegion.restricted[nextService];
+    if (restrictionMsg) {
+      setRegionNotice({
+        serviceId: nextService,
+        reason: restrictionMsg,
+      });
+    } else {
+      setRegionNotice(null);
+    }
+  };
+
+  const changeRegion = (nextRegion: RegionCode) => {
+    sound.click();
+    setRegion(nextRegion);
+    const spec = REGIONS[nextRegion];
+    const restrictionMsg = spec.restricted[service];
+    if (restrictionMsg) {
+      setRegionNotice({
+        serviceId: service,
+        reason: restrictionMsg,
+      });
+    } else {
+      setRegionNotice(null);
+    }
+  };
+
   const releaseAndReturnWheel = (digit: string, pulses: number, fromAngle: number) => {
     if (fromAngle < 18) {
       setWheelAngle(0);
@@ -332,7 +466,7 @@ export function Rotary() {
     rotaryAudio.playStopClunk();
     setReturning(true);
 
-    const stepTime = 68; // ~14.7 pulses per second (real rotary standard)
+    const stepTime = 68;
     let emitted = 0;
 
     const pulseInterval = window.setInterval(() => {
@@ -367,7 +501,6 @@ export function Rotary() {
     e.stopPropagation();
     (e.currentTarget as Element).setPointerCapture(e.pointerId);
 
-    // Distance in degrees clockwise from this hole to the 4 o'clock stop bar
     let maxTravel = STOPPER_ANGLE - hole.angleDeg;
     if (maxTravel < 0) maxTravel += 360;
 
@@ -390,7 +523,6 @@ export function Rotary() {
     while (delta < -180) delta += 360;
     while (delta > 180) delta -= 360;
 
-    // Only allow clockwise rotation up to the physical finger stop
     const clamped = Math.max(0, Math.min(st.maxTravel, delta));
     st.currentDelta = clamped;
     setWheelAngle(clamped);
@@ -401,7 +533,6 @@ export function Rotary() {
     if (!st) return;
     dragStateRef.current = null;
 
-    // If user tapped instead of dragging, wind automatically to the stop then release
     if (st.currentDelta < 14) {
       setWheelAngle(st.maxTravel);
       setTimeout(() => {
@@ -410,37 +541,105 @@ export function Rotary() {
       return;
     }
 
-    // Proportional pulses if released early, full pulses if pulled to stop
     const ratio = st.currentDelta / st.maxTravel;
     const actualPulses = Math.max(1, Math.round(st.pulses * ratio));
     const actualDigit = actualPulses === 10 ? '0' : String(actualPulses);
     releaseAndReturnWheel(actualDigit, actualPulses, st.currentDelta);
   };
 
-  const placeCall = (numberToCall: string, nameOverride?: string, isVideo = false) => {
+  const executeExternalHandoff = (cleanNum: string, chosenService: CallServiceId, isVideo: boolean) => {
+    const digitsOnly = cleanNum.replace(/[^\d]/g, '');
+    const telFormatted = cleanNum.replace(/[^\d+]/g, '');
+
+    switch (chosenService) {
+      case 'botim': {
+        if (digitsOnly) {
+          window.open(`https://botim.me{digitsOnly}`, '_blank', 'noopener,noreferrer');
+        } else {
+          window.open('https://botim.me', '_blank', 'noopener,noreferrer');
+        }
+        break;
+      }
+      case 'whatsapp': {
+        if (digitsOnly) {
+          window.open(`https://wa.me{digitsOnly}`, '_blank', 'noopener,noreferrer');
+        } else {
+          window.open('https://whatsapp.com', '_blank', 'noopener,noreferrer');
+        }
+        break;
+      }
+      case 'facetime': {
+        const target = telFormatted || cleanNum;
+        if (target) {
+          const scheme = isVideo ? 'facetime' : 'facetime-audio';
+          const a = document.createElement('a');
+          a.href = `${scheme}:${target}`;
+          a.click();
+        }
+        break;
+      }
+      case 'meet': {
+        window.open('https://google.com', '_blank', 'noopener,noreferrer');
+        break;
+      }
+      case 'carrier': {
+        if (telFormatted) {
+          const a = document.createElement('a');
+          a.href = `tel:${telFormatted}`;
+          a.click();
+        }
+        break;
+      }
+    }
+  };
+
+  const placeCall = (
+    numberToCall: string,
+    nameOverride?: string,
+    isVideo = false,
+    bypassRegionWarning = false,
+    serviceOverride?: CallServiceId,
+  ) => {
     const cleanNum = numberToCall.trim();
     if (!cleanNum) return;
 
     if (!wifiCallingReady) {
       pushNotif({
         app: 'Rotary',
-        title: 'Wi-Fi Calling Unavailable',
+        title: 'Wi-Fi Required',
         body: 'Enable Wi-Fi and disable Airplane Mode in Console to place calls.',
       });
       sound.clack();
       return;
     }
 
+    const chosenId = serviceOverride || service;
+    const restrictionReason = activeRegion.restricted[chosenId];
+
+    // If chosen calling service is blocked in the user's region, warn & let them switch!
+    if (restrictionReason && !bypassRegionWarning) {
+      sound.clack();
+      setRegionNotice({
+        serviceId: chosenId,
+        reason: restrictionReason,
+        pendingTarget: { number: cleanNum, name: nameOverride, isVideo },
+      });
+      return;
+    }
+
+    const chosenSpec = CALL_SERVICES.find(s => s.id === chosenId) || activeService;
     const matched = contacts.find(c => c.number === cleanNum);
     const displayName = nameOverride || matched?.name || cleanNum;
+
     if (isVideo) setCamActive(true);
+    executeExternalHandoff(cleanNum, chosenId, isVideo);
 
     setActiveCall({
       name: displayName,
       number: cleanNum,
+      serviceName: chosenSpec.name,
       status: 'ringing',
       isVideo,
-      viaWifi: true,
       seconds: 0,
       muted: false,
       speaker: true,
@@ -451,8 +650,8 @@ export function Rotary() {
         id: 'call_' + Date.now(),
         name: displayName,
         number: cleanNum,
+        serviceName: chosenSpec.name,
         type: 'outgoing',
-        viaWifi: true,
         duration: '00:00',
         at: 'Just now',
       },
@@ -479,9 +678,9 @@ export function Rotary() {
     setActiveCall({
       name: 'Ilan · SkEGAR Cloud',
       number: 'ilanjasir@skegar.one',
+      serviceName: activeService.name,
       status: 'incoming',
       isVideo: false,
-      viaWifi: true,
       seconds: 0,
       muted: false,
       speaker: true,
@@ -494,85 +693,108 @@ export function Rotary() {
     return `${m}:${sec}`;
   };
 
+  const recommendedSpec = CALL_SERVICES.find(s => s.id === activeRegion.recommended) || CALL_SERVICES[0];
+
   return (
     <div className="h-full flex flex-col bg-[#0B0C10] text-white relative overflow-hidden">
-      {/* Top Status Strip with Live Wi-Fi Calling Indicator */}
-      <div className="h-12 px-4 border-b border-white/10 bg-black/35 flex items-center justify-between shrink-0">
-        <div className="flex items-center gap-2">
+      {/* Top Status Strip: Region + Selected Calling Service */}
+      <div className="h-12 px-3 sm:px-4 border-b border-white/10 bg-black/35 flex items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-2 min-w-0">
           <span className="font-display font-bold text-base tracking-tight">Rotary</span>
-          <span
-            className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold border ${
-              wifiCallingReady
-                ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/30'
-                : 'bg-rose-500/15 text-rose-300 border-rose-400/30'
-            }`}
+
+          <button
+            onClick={() => setTab('services')}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full glass text-[11px] font-semibold text-white hover:bg-white/15 transition truncate"
+            title="Change Calling Service or Region"
           >
-            {wifiCallingReady ? <Wifi size={10} /> : <WifiOff size={10} />}
-            {wifiCallingReady ? 'Wi-Fi Calling HD' : 'No Wi-Fi Service'}
-          </span>
+            {wifiCallingReady ? <Wifi size={11} className="text-emerald-400 shrink-0" /> : <WifiOff size={11} className="text-rose-400 shrink-0" />}
+            <span className="truncate">{activeService.name}</span>
+            <span className="text-white/45">({region})</span>
+          </button>
         </div>
 
         <button
           onClick={triggerIncomingTestCall}
-          className="px-2.5 py-1 rounded-full glass text-[11px] text-white/80 hover:text-white flex items-center gap-1.5"
-          title="Test your selected ringtone with a simulated incoming call"
+          className="px-2.5 py-1 rounded-full glass text-[11px] text-white/80 hover:text-white flex items-center gap-1.5 shrink-0"
+          title="Test your selected ringtone"
         >
           <PhoneIncoming size={12} className="text-crimson-light" /> Test Ring
         </button>
       </div>
 
-      {/* Main View Content */}
+      {/* Main View Area */}
       <div className="flex-1 overflow-y-auto scrollbar-hide">
         {tab === 'dial' && (
-          <div className="h-full flex flex-col items-center justify-between py-4 px-4">
-            {/* Number Readout */}
-            <div className="w-full max-w-sm flex items-center justify-between px-4 py-2.5 rounded-2xl glass">
-              <div className="min-w-0 flex-1 text-center">
-                <div className="font-display text-2xl sm:text-3xl font-bold tracking-wider text-white truncate min-h-[36px]">
-                  {dialed || <span className="text-white/25 text-lg font-normal">Wind dial or tap hole</span>}
+          <div className="h-full flex flex-col items-center justify-between py-3 px-4">
+            {/* Number Display + Service Switcher Pill */}
+            <div className="w-full max-w-sm space-y-2">
+              <div className="flex items-center justify-between px-4 py-2 rounded-2xl glass">
+                <div className="min-w-0 flex-1 text-center">
+                  <div className="font-display text-2xl sm:text-3xl font-bold tracking-wider text-white truncate min-h-[34px]">
+                    {dialed || <span className="text-white/25 text-lg font-normal">Wind dial or tap hole</span>}
+                  </div>
+                  <div className="text-[10px] text-white/50">
+                    Routing via <span className="text-white font-semibold">{activeService.name}</span> · Region: {activeRegion.name}
+                  </div>
                 </div>
-                <div className="text-[10px] text-white/45">
-                  {wifiCallingReady ? 'Ready · VoWiFi Encrypted Voice & Video' : 'Connect Wi-Fi in Console to call'}
-                </div>
+                {dialed && (
+                  <button
+                    onClick={() => {
+                      sound.click();
+                      setDialed(d => d.slice(0, -1));
+                    }}
+                    className="p-2 rounded-xl hover:bg-white/10 text-white/70 hover:text-white shrink-0"
+                  >
+                    <Delete size={18} />
+                  </button>
+                )}
               </div>
-              {dialed && (
-                <button
-                  onClick={() => {
-                    sound.click();
-                    setDialed(d => d.slice(0, -1));
-                  }}
-                  className="p-2 rounded-xl hover:bg-white/10 text-white/70 hover:text-white shrink-0"
-                  title="Backspace"
-                >
-                  <Delete size={18} />
-                </button>
-              )}
+
+              {/* Quick Service Selector Chips */}
+              <div className="flex items-center justify-center gap-1.5 overflow-x-auto scrollbar-hide">
+                {CALL_SERVICES.slice(0, 4).map(srv => {
+                  const isRestricted = Boolean(activeRegion.restricted[srv.id]);
+                  const selected = service === srv.id;
+                  return (
+                    <button
+                      key={srv.id}
+                      onClick={() => selectServiceWithRegionCheck(srv.id)}
+                      className={`px-2.5 py-1 rounded-full text-[10px] font-semibold border transition flex items-center gap-1 shrink-0 ${
+                        selected
+                          ? 'bg-[#E60026] border-[#FF1E42] text-white'
+                          : 'glass border-white/10 text-white/70 hover:text-white'
+                      }`}
+                    >
+                      {srv.name}
+                      {isRestricted && <AlertTriangle size={10} className="text-amber-300" />}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
-            {/* Authentic Mechanical Rotary Dial Assembly */}
+            {/* Authentic Mechanical Rotary Wheel */}
             <div className="relative my-auto flex items-center justify-center">
               <div
                 ref={wheelRef}
-                className="relative w-[276px] h-[276px] sm:w-[304px] sm:h-[304px] rounded-full bg-gradient-to-b from-[#1E202A] to-[#0E0F14] border-2 border-white/20 shadow-[0_24px_60px_rgba(0,0,0,0.85),inset_0_2px_6px_rgba(255,255,255,0.2)] flex items-center justify-center"
+                className="relative w-[264px] h-[264px] sm:w-[292px] sm:h-[292px] rounded-full bg-gradient-to-b from-[#1E202A] to-[#0E0F14] border-2 border-white/20 shadow-[0_24px_60px_rgba(0,0,0,0.85),inset_0_2px_6px_rgba(255,255,255,0.2)] flex items-center justify-center"
               >
-                {/* Stationary Number Card Behind the Rotating Finger Wheel */}
                 {ROTARY_HOLES.map(h => {
                   const rad = (h.angleDeg * Math.PI) / 180;
-                  const r = 104;
+                  const r = 98;
                   const x = Math.cos(rad) * r;
                   const y = Math.sin(rad) * r;
                   return (
                     <div
                       key={`num-${h.digit}`}
                       style={{ transform: `translate(${x}px, ${y}px)` }}
-                      className="absolute w-10 h-10 rounded-full bg-white/95 text-[#0B0C10] font-display font-extrabold text-base flex items-center justify-center shadow-inner pointer-events-none"
+                      className="absolute w-9 h-9 rounded-full bg-white/95 text-[#0B0C10] font-display font-extrabold text-sm flex items-center justify-center shadow-inner pointer-events-none"
                     >
                       {h.digit}
                     </div>
                   );
                 })}
 
-                {/* Rotating Clear/Smoked Acrylic Finger Wheel */}
                 <div
                   style={{
                     transform: `rotate(${wheelAngle}deg)`,
@@ -582,7 +804,7 @@ export function Rotary() {
                 >
                   {ROTARY_HOLES.map(h => {
                     const rad = (h.angleDeg * Math.PI) / 180;
-                    const r = 96;
+                    const r = 90;
                     const x = Math.cos(rad) * r;
                     const y = Math.sin(rad) * r;
                     const isGrabbed = activeHole === h.digit;
@@ -598,7 +820,7 @@ export function Rotary() {
                           transform: `translate(${x}px, ${y}px)`,
                           touchAction: 'none',
                         }}
-                        className={`absolute left-1/2 top-1/2 -ml-[21px] -mt-[21px] w-[42px] h-[42px] rounded-full border-2 transition-colors cursor-grab active:cursor-grabbing ${
+                        className={`absolute left-1/2 top-1/2 -ml-[20px] -mt-[20px] w-[40px] h-[40px] rounded-full border-2 transition-colors cursor-grab active:cursor-grabbing ${
                           isGrabbed
                             ? 'border-[#FF1E42] bg-[#FF1E42]/25 shadow-[0_0_16px_rgba(255,30,66,0.75)]'
                             : 'border-white/55 bg-black/25 hover:border-white'
@@ -609,41 +831,125 @@ export function Rotary() {
                   })}
                 </div>
 
-                {/* Center Escutcheon Medallion */}
-                <div className="relative z-10 w-28 h-28 rounded-full bg-gradient-to-br from-[#232530] to-[#111218] border border-white/20 shadow-xl flex flex-col items-center justify-center text-center p-2 pointer-events-none">
+                <div className="relative z-10 w-26 h-26 w-[104px] h-[104px] rounded-full bg-gradient-to-br from-[#232530] to-[#111218] border border-white/20 shadow-xl flex flex-col items-center justify-center text-center p-2 pointer-events-none">
                   <span className="text-[9px] uppercase tracking-[0.2em] text-crimson-light font-bold">SkEGAR</span>
-                  <span className="font-display text-xs font-bold text-white mt-0.5">ROTARY 500</span>
-                  <span className="text-[9px] text-white/45 mt-0.5">VoWiFi · UAE</span>
+                  <span className="font-display text-xs font-bold text-white mt-0.5">{activeService.name}</span>
+                  <span className="text-[9px] text-white/45 mt-0.5">{activeRegion.dialPrefix} · {region}</span>
                 </div>
 
-                {/* Fixed Metallic Finger Stop Bar at 4 O'Clock */}
                 <div
                   style={{
-                    transform: `rotate(${STOPPER_ANGLE}deg) translateX(118px)`,
+                    transform: `rotate(${STOPPER_ANGLE}deg) translateX(112px)`,
                   }}
                   className="absolute z-20 w-8 h-3 rounded-full bg-gradient-to-r from-zinc-300 via-white to-zinc-400 border border-black/40 shadow-lg pointer-events-none"
-                  title="Finger Stop"
                 />
               </div>
             </div>
 
-            {/* Call & Video Call Action Buttons */}
-            <div className="flex items-center gap-4">
+            {/* Prefix Helper + Call Buttons */}
+            <div className="flex items-center gap-2.5">
+              <button
+                onClick={() => {
+                  sound.click();
+                  setDialed(d => (d.startsWith('+') ? d : activeRegion.dialPrefix + d));
+                }}
+                className="px-3 py-2.5 rounded-full glass text-xs font-mono text-white/80 hover:text-white"
+              >
+                {activeRegion.dialPrefix}
+              </button>
               <button
                 onClick={() => placeCall(dialed, undefined, false)}
                 disabled={!dialed}
-                className="px-7 py-3 rounded-full bg-emerald-500 hover:bg-emerald-400 disabled:opacity-35 text-black font-bold text-sm flex items-center gap-2 shadow-[0_10px_28px_rgba(16,185,129,0.4)] transition active:scale-95"
+                className="px-6 py-3 rounded-full bg-emerald-500 hover:bg-emerald-400 disabled:opacity-35 text-black font-bold text-sm flex items-center gap-2 shadow-[0_10px_28px_rgba(16,185,129,0.4)] transition active:scale-95"
               >
-                <Phone size={16} /> Wi-Fi Call
+                <Phone size={16} /> Call via {activeService.name}
               </button>
               <button
                 onClick={() => placeCall(dialed, undefined, true)}
                 disabled={!dialed}
                 className="p-3.5 rounded-full glass hover:bg-white/20 disabled:opacity-35 text-white transition active:scale-95"
-                title="Rotary Video Call"
+                title={`Video Call via ${activeService.name}`}
               >
                 <Video size={17} />
               </button>
+            </div>
+          </div>
+        )}
+
+        {tab === 'services' && (
+          <div className="p-4 max-w-xl mx-auto space-y-5">
+            {/* Region Selector */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between px-1">
+                <span className="text-xs uppercase tracking-wider text-white/45 flex items-center gap-1.5">
+                  <Globe size={12} className="text-crimson-light" /> Your Calling Region
+                </span>
+                <span className="text-[11px] text-emerald-300">
+                  Recommended: {recommendedSpec.name}
+                </span>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                {Object.values(REGIONS).map(reg => (
+                  <button
+                    key={reg.code}
+                    onClick={() => changeRegion(reg.code)}
+                    className={`p-3 rounded-2xl border text-left transition ${
+                      region === reg.code
+                        ? 'bg-[#E60026]/20 border-[#FF1E42] text-white'
+                        : 'glass border-white/10 text-white/70 hover:text-white'
+                    }`}
+                  >
+                    <div className="text-xs font-bold">{reg.name}</div>
+                    <div className="text-[10px] text-white/50 mt-0.5">
+                      {reg.dialPrefix} · Best: {REGIONS[reg.code].recommended.toUpperCase()}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Calling Service Picker */}
+            <div className="space-y-2">
+              <div className="text-xs uppercase tracking-wider text-white/45 px-1">
+                Choose Calling Service
+              </div>
+              {CALL_SERVICES.map(srv => {
+                const isSelected = service === srv.id;
+                const restriction = activeRegion.restricted[srv.id];
+                const isRecommended = activeRegion.recommended === srv.id;
+
+                return (
+                  <div
+                    key={srv.id}
+                    onClick={() => selectServiceWithRegionCheck(srv.id)}
+                    className={`rounded-2xl p-4 flex items-center justify-between cursor-pointer transition border ${
+                      isSelected
+                        ? restriction
+                          ? 'bg-amber-500/15 border-amber-400/50'
+                          : 'bg-[#E60026]/20 border-[#FF1E42]'
+                        : 'glass border-white/10 hover:bg-white/10'
+                    }`}
+                  >
+                    <div className="space-y-0.5 pr-3">
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm font-bold text-white">{srv.name}</span>
+                        {isRecommended && (
+                          <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-semibold flex items-center gap-1">
+                            <ShieldCheck size={10} /> Recommended for {region}
+                          </span>
+                        )}
+                        {restriction && (
+                          <span className="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 text-[10px] font-semibold flex items-center gap-1">
+                            <AlertTriangle size={10} /> Restricted in {region}
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-xs text-white/55">{srv.tagline}</div>
+                    </div>
+                    {isSelected && <Check size={18} className="text-emerald-400 shrink-0" />}
+                  </div>
+                );
+              })}
             </div>
           </div>
         )}
@@ -656,11 +962,9 @@ export function Rotary() {
                 <div>
                   <div className="text-sm font-semibold text-white flex items-center gap-2">
                     {r.name}
-                    {r.viaWifi && (
-                      <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300">
-                        Wi-Fi
-                      </span>
-                    )}
+                    <span className="text-[9px] px-1.5 py-0.5 rounded bg-white/10 text-emerald-300">
+                      {r.serviceName}
+                    </span>
                   </div>
                   <div className="text-xs text-white/50">
                     {r.number} · {r.at} ({r.duration})
@@ -685,7 +989,7 @@ export function Rotary() {
                 <input
                   value={searchContact}
                   onChange={e => setSearchContact(e.target.value)}
-                  placeholder="Search contacts or @skegar.one IDs"
+                  placeholder="Search contacts or phone numbers"
                   className="bg-transparent text-xs text-white outline-none w-full"
                 />
               </div>
@@ -708,14 +1012,14 @@ export function Rotary() {
                 <input
                   value={newNum}
                   onChange={e => setNewNum(e.target.value)}
-                  placeholder="Phone Number or handle@skegar.one"
+                  placeholder="Phone Number (+971...)"
                   className="w-full glass rounded-xl px-3 py-2 text-xs text-white bg-transparent outline-none"
                 />
                 <button
                   onClick={() => {
                     if (!newName.trim() || !newNum.trim()) return;
                     setContacts(prev => [
-                      { id: 'c_' + Date.now(), name: newName.trim(), number: newNum.trim(), tag: 'Saved', color: '#E60026' },
+                      { id: 'c_' + Date.now(), name: newName.trim(), number: newNum.trim(), tag: activeService.name, color: '#E60026' },
                       ...prev,
                     ]);
                     setNewName('');
@@ -773,7 +1077,7 @@ export function Rotary() {
               {cloudUsers.length > 0 && (
                 <>
                   <div className="text-[10px] uppercase tracking-wider text-white/40 pt-3 px-1">
-                    SkEGAR Cloud Directory (VoWiFi)
+                    SkEGAR Cloud Directory
                   </div>
                   {cloudUsers.map(u => (
                     <div key={u.uid} className="glass rounded-2xl px-4 py-3 flex items-center justify-between">
@@ -798,7 +1102,7 @@ export function Rotary() {
         {tab === 'ringtones' && (
           <div className="p-4 max-w-xl mx-auto space-y-3">
             <div className="text-xs uppercase tracking-wider text-white/45 px-1">
-              Select Rotary Ringtone (Synthesized Hardware Audio)
+              Select Rotary Ringtone
             </div>
             {RINGTONES.map(rt => {
               const active = selectedRingtone === rt.id;
@@ -842,12 +1146,13 @@ export function Rotary() {
         )}
       </div>
 
-      {/* Bottom Navigation Bar */}
+      {/* Bottom Navigation */}
       <div className="h-13 border-t border-white/10 bg-black/40 flex items-center justify-around py-2 shrink-0">
         {[
           { id: 'dial', label: 'Rotary', icon: Phone },
           { id: 'recents', label: 'Recents', icon: Clock },
           { id: 'contacts', label: 'Contacts', icon: Users },
+          { id: 'services', label: 'Services', icon: Globe },
           { id: 'ringtones', label: 'Ringtones', icon: Bell },
         ].map(item => (
           <button
@@ -863,20 +1168,82 @@ export function Rotary() {
         ))}
       </div>
 
-      {/* Fullscreen Live Wi-Fi Call / Incoming Call Overlay */}
+      {/* Regional Restriction Warning & 1-Tap Switcher Modal */}
+      {regionNotice && (
+        <div className="absolute inset-0 z-40 bg-black/70 backdrop-blur-md flex items-center justify-center p-4">
+          <div className="max-w-sm w-full rounded-3xl glass-dark border border-amber-400/40 p-5 space-y-4 shadow-2xl">
+            <div className="flex items-center gap-2.5 text-amber-300">
+              <AlertTriangle size={20} className="shrink-0" />
+              <h3 className="font-display text-base font-bold">
+                Not Available in {activeRegion.name}
+              </h3>
+            </div>
+
+            <p className="text-xs text-white/80 leading-relaxed">
+              {regionNotice.reason}
+            </p>
+
+            <div className="space-y-2 pt-1">
+              <button
+                onClick={() => {
+                  const rec = activeRegion.recommended;
+                  const pending = regionNotice.pendingTarget;
+                  setService(rec);
+                  setRegionNotice(null);
+                  sound.pop();
+                  if (pending) {
+                    placeCall(pending.number, pending.name, pending.isVideo, true, rec);
+                  }
+                }}
+                className="w-full py-2.5 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-bold text-xs transition"
+              >
+                Switch to {recommendedSpec.name} (Supported in {region})
+              </button>
+
+              <button
+                onClick={() => {
+                  const pending = regionNotice.pendingTarget;
+                  setRegionNotice(null);
+                  setTab('services');
+                  if (!pending) return;
+                }}
+                className="w-full py-2.5 px-4 rounded-xl glass hover:bg-white/15 text-xs font-semibold text-white transition"
+              >
+                Choose Another Service or Region
+              </button>
+
+              {regionNotice.pendingTarget && (
+                <button
+                  onClick={() => {
+                    const pending = regionNotice.pendingTarget!;
+                    const srv = regionNotice.serviceId;
+                    setRegionNotice(null);
+                    placeCall(pending.number, pending.name, pending.isVideo, true, srv);
+                  }}
+                  className="w-full py-2 text-[11px] text-white/45 hover:text-white/75"
+                >
+                  Try Anyway (VPN / Roaming)
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Live Call Overlay */}
       {activeCall && (
-        <div className="absolute inset-0 z-50 bg-gradient-to-b from-[#1A1B24] via-[#0F1016] to-[#08080C] flex flex-col items-center justify-between p-8">
-          <div className="text-center space-y-1.5 mt-6">
+        <div className="absolute inset-0 z-50 bg-gradient-to-b from-[#1A1B24] via-[#0F1016] to-[#08080C] flex flex-col items-center justify-between p-6 sm:p-8">
+          <div className="text-center space-y-1.5 mt-4">
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-[11px] font-semibold">
-              <Wifi size={12} /> {activeCall.isVideo ? 'Rotary Wi-Fi Video' : 'Wi-Fi Calling HD'}
+              <Wifi size={12} /> {activeCall.serviceName} · {activeRegion.name}
             </div>
             <h2 className="font-display text-2xl font-bold text-white pt-2">{activeCall.name}</h2>
             <p className="text-xs text-white/55 font-mono">{activeCall.number}</p>
             <p className="text-sm text-crimson-light font-medium pt-1">
               {activeCall.status === 'incoming'
-                ? 'Incoming Wi-Fi Call…'
+                ? 'Incoming Call…'
                 : activeCall.status === 'ringing'
-                ? 'Ringing via Wi-Fi…'
+                ? `Connecting via ${activeCall.serviceName}…`
                 : formatTimer(activeCall.seconds)}
             </p>
           </div>
@@ -890,7 +1257,6 @@ export function Rotary() {
               <button
                 onClick={endCall}
                 className="w-16 h-16 rounded-full bg-rose-600 hover:bg-rose-500 flex items-center justify-center shadow-xl"
-                title="Decline"
               >
                 <PhoneOff size={24} />
               </button>
@@ -901,13 +1267,12 @@ export function Rotary() {
                   sound.pop();
                 }}
                 className="w-16 h-16 rounded-full bg-emerald-500 hover:bg-emerald-400 text-black flex items-center justify-center shadow-xl"
-                title="Accept"
               >
                 <Phone size={24} />
               </button>
             </div>
           ) : (
-            <div className="space-y-6 mb-4 flex flex-col items-center">
+            <div className="space-y-5 mb-4 flex flex-col items-center">
               <div className="flex items-center gap-4">
                 <button
                   onClick={() => setActiveCall(c => (c ? { ...c, muted: !c.muted } : null))}
@@ -930,7 +1295,6 @@ export function Rotary() {
               <button
                 onClick={endCall}
                 className="w-16 h-16 rounded-full bg-rose-600 hover:bg-rose-500 flex items-center justify-center shadow-xl"
-                title="End Call"
               >
                 <PhoneOff size={24} />
               </button>
