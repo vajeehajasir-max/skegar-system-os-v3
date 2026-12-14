@@ -1,7 +1,7 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Bluetooth, Cpu, Info, LayoutGrid, Lock, Monitor, Moon, Palette,
-  RefreshCw, Search, Smartphone, Sparkles, Store, Terminal, Trash2, Volume2, Wifi,
+  Bluetooth, Check, Cpu, Info, LayoutGrid, Lock, Monitor, Moon, Palette,
+  RefreshCw, Search, Smartphone, Sparkles, Store, Terminal, Trash2, Volume2, Wifi, WifiOff,
 } from 'lucide-react';
 import { useOS } from '../os/store';
 import { Slider, Toggle } from '../os/ui';
@@ -10,11 +10,36 @@ import { byId } from '../os/catalog';
 import { WallpaperGallery } from '../shell/WallpaperGallery';
 import { AccountSecurityCard } from '../shell/AccountSecurityCard';
 
+export interface WifiNetwork {
+  ssid: string;
+  signal: number;
+  secured: boolean;
+  connected: boolean;
+  saved: boolean;
+  autoJoin: boolean;
+}
+
+declare global {
+  interface Window {
+    skegarHardware?: {
+      isNativeLinux?: boolean;
+      launchApp?: (payload: { id: string; url: string; linuxCmd?: string }) => void;
+      wifi?: {
+        getState: () => Promise<{ enabled: boolean; networks: WifiNetwork[] }>;
+        setRadio: (enabled: boolean) => Promise<boolean>;
+        connect: (ssid: string, password?: string, autoJoin?: boolean) => Promise<{ ok: boolean; error?: string }>;
+        setAutoJoin: (ssid: string, autoJoin: boolean) => Promise<void>;
+        forget: (ssid: string) => Promise<void>;
+      };
+    };
+  }
+}
+
 const CATS = [
   { id: 'id', label: 'SkEGAR ID & Cloud', icon: Smartphone },
   { id: 'terminal', label: 'System Terminal', icon: Terminal },
   { id: 'wallpaper', label: 'Wallpaper & Photo Shuffle', icon: Palette },
-  { id: 'connect', label: 'Connectivity', icon: Wifi },
+  { id: 'connect', label: 'Connectivity & Wi-Fi', icon: Wifi },
   { id: 'notify', label: 'Notifications & Focus', icon: Moon },
   { id: 'sound', label: 'Sound & Haptics', icon: Volume2 },
   { id: 'display', label: 'Display & Under-Display Cam', icon: Monitor },
@@ -27,6 +52,16 @@ const CATS = [
 ] as const;
 
 type CatId = typeof CATS[number]['id'];
+
+const WIFI_STORAGE_KEY = 'skegar.wifi.profiles.v1';
+
+function getBrowserActiveSsid(): string {
+  const nav = navigator as Navigator & { connection?: { effectiveType?: string; type?: string } };
+  if (!navigator.onLine) return 'Offline';
+  const connType = nav.connection?.type;
+  if (connType === 'ethernet') return 'Wired Ethernet (Device Host)';
+  return 'Current Device Wi-Fi';
+}
 
 export function Console() {
   const {
@@ -42,15 +77,168 @@ export function Console() {
   const [checking, setChecking] = useState(false);
   const [upToDate, setUpToDate] = useState(false);
 
+  // Real Hardware + Synced Wi-Fi State
+  const nativeWifi = window.skegarHardware?.wifi;
+  const isNativeLinux = Boolean(window.skegarHardware?.isNativeLinux && nativeWifi);
+  const [scanningWifi, setScanningWifi] = useState(false);
+  const [joiningSsid, setJoiningSsid] = useState<string | null>(null);
+  const [wifiPassword, setWifiPassword] = useState('');
+  const [wifiError, setWifiError] = useState<string | null>(null);
+  const [networks, setNetworks] = useState<WifiNetwork[]>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(WIFI_STORAGE_KEY) || 'null');
+      if (Array.isArray(saved) && saved.length > 0) return saved;
+    } catch {}
+    const hostSsid = getBrowserActiveSsid();
+    return [
+      {
+        ssid: hostSsid,
+        signal: 96,
+        secured: true,
+        connected: navigator.onLine,
+        saved: true,
+        autoJoin: true, // Inherits device host auto-join automatically
+      },
+      { ssid: 'SkEGAR-Studio-5G', signal: 88, secured: true, connected: false, saved: false, autoJoin: true },
+      { ssid: 'Workstation-Mesh', signal: 74, secured: true, connected: false, saved: false, autoJoin: false },
+      { ssid: 'Lab-Guest-Open', signal: 61, secured: false, connected: false, saved: false, autoJoin: false },
+    ];
+  });
+
+  // Save network auto-join & known networks locally
+  useEffect(() => {
+    try {
+      localStorage.setItem(WIFI_STORAGE_KEY, JSON.stringify(networks));
+    } catch {}
+  }, [networks]);
+
+  // Sync with real Linux NetworkManager (nmcli) or browser online status
+  const refreshWifi = async () => {
+    setScanningWifi(true);
+    setWifiError(null);
+    try {
+      if (nativeWifi) {
+        const state = await nativeWifi.getState();
+        update({ wifi: state.enabled, airplane: false });
+        // Any network already saved & auto-join on the Linux host stays auto-join in SkEGAR
+        setNetworks(
+          state.networks.map(n => ({
+            ...n,
+            autoJoin: n.saved ? n.autoJoin : false,
+          })),
+        );
+      } else {
+        await new Promise(r => setTimeout(r, 450));
+        const hostOnline = navigator.onLine;
+        const hostName = getBrowserActiveSsid();
+        setNetworks(prev =>
+          prev.map((n, idx) =>
+            idx === 0
+              ? { ...n, ssid: hostName, connected: settings.wifi && !settings.airplane && hostOnline, saved: true, autoJoin: true }
+              : n,
+          ),
+        );
+      }
+    } catch {
+      setWifiError('Unable to scan Wi-Fi hardware.');
+    } finally {
+      setScanningWifi(false);
+    }
+  };
+
+  useEffect(() => {
+    if (sel === 'connect') void refreshWifi();
+  }, [sel]);
+
+  const toggleWifiRadio = async (nextOn: boolean) => {
+    sound.click();
+    update({ wifi: nextOn, airplane: nextOn ? false : settings.airplane });
+    if (nativeWifi) {
+      await nativeWifi.setRadio(nextOn);
+      if (nextOn) {
+        await refreshWifi();
+      } else {
+        setNetworks(ns => ns.map(n => ({ ...n, connected: false })));
+      }
+      return;
+    }
+
+    if (!nextOn) {
+      setNetworks(ns => ns.map(n => ({ ...n, connected: false })));
+      pushNotif({
+        app: 'Console',
+        title: 'SkEGAR Wi-Fi Off',
+        body: 'Disconnected in SkEGAR (Browser sandbox prevents cutting host OS radio until Linux bridge is active).',
+      });
+    } else {
+      // Auto-rejoin highest signal saved network with autoJoin enabled
+      setNetworks(ns => {
+        const autoTarget = ns.find(n => n.saved && n.autoJoin);
+        return ns.map(n => ({ ...n, connected: Boolean(autoTarget && n.ssid === autoTarget.ssid) }));
+      });
+    }
+  };
+
+  const connectToNetwork = async (net: WifiNetwork, passwordInput?: string) => {
+    setWifiError(null);
+    if (net.secured && !net.saved && !passwordInput) {
+      setJoiningSsid(net.ssid);
+      setWifiPassword('');
+      return;
+    }
+
+    if (nativeWifi) {
+      const res = await nativeWifi.connect(net.ssid, passwordInput, true);
+      if (!res.ok) {
+        setWifiError(res.error || `Failed to join ${net.ssid}`);
+        sound.clack();
+        return;
+      }
+      await refreshWifi();
+    } else {
+      setNetworks(ns =>
+        ns.map(n =>
+          n.ssid === net.ssid
+            ? { ...n, connected: true, saved: true, autoJoin: true }
+            : { ...n, connected: false },
+        ),
+      );
+      update({ wifi: true, airplane: false });
+    }
+
+    setJoiningSsid(null);
+    setWifiPassword('');
+    sound.pop();
+    pushNotif({ app: 'Console', title: 'Wi-Fi Connected', body: `Joined ${net.ssid} (Auto-Join On)` });
+  };
+
+  const toggleAutoJoin = async (ssid: string, nextAutoJoin: boolean) => {
+    sound.click();
+    if (nativeWifi) {
+      await nativeWifi.setAutoJoin(ssid, nextAutoJoin);
+    }
+    setNetworks(ns => ns.map(n => (n.ssid === ssid ? { ...n, autoJoin: nextAutoJoin } : n)));
+  };
+
+  const forgetNetwork = async (ssid: string) => {
+    sound.clack();
+    if (nativeWifi) {
+      await nativeWifi.forget(ssid);
+    }
+    setNetworks(ns =>
+      ns.map(n => (n.ssid === ssid ? { ...n, connected: false, saved: false, autoJoin: false } : n)),
+    );
+  };
+
   // Interactive System Terminal State
   const [cmd, setCmd] = useState('');
   const [logs, setLogs] = useState<string[]>([
-    'SkEGAR OS Kernel v1.0.26 (tty1) — Connected to Stash VFS & App Launcher',
-    'Type "help" for available commands (ls, cat, touch, rm, open, sysinfo, clear).',
+    'SkEGAR OS Kernel v1.0.26 (tty1) — Connected to Stash VFS, Wi-Fi Stack & App Launcher',
+    'Type "help" for available commands (ls, cat, touch, rm, wifi, open, sysinfo, clear).',
   ]);
   const termEndRef = useRef<HTMLDivElement>(null);
 
-  const runCommand = (raw: string) => {
+  const runCommand = async (raw: string) => {
     const trimmed = raw.trim();
     if (!trimmed) return;
     const [op, ...args] = trimmed.split(/\s+/);
@@ -65,12 +253,30 @@ export function Console() {
           '  cat <filename>      Read contents of a text/obj file in Stash',
           '  touch <filename>    Create a new file in Stash',
           '  rm <filename>       Move a Stash file to Trash',
+          '  wifi <on|off|scan>  Control Wi-Fi radio or scan nearby networks',
           '  open <app>          Launch app (shutter, imagery, cutline, rendre, rotary, stash, ping, depot)',
           '  mode <tablet|desk>  Morph hardware mode',
-          '  sysinfo             Show live OS, storage, and hardware telemetry',
+          '  sysinfo             Show live OS, network, and storage telemetry',
           '  clear               Clear terminal output',
         );
         break;
+      case 'wifi': {
+        const sub = argStr.toLowerCase();
+        if (sub === 'on') {
+          await toggleWifiRadio(true);
+          nextLogs.push('Wi-Fi radio enabled.');
+        } else if (sub === 'off') {
+          await toggleWifiRadio(false);
+          nextLogs.push('Wi-Fi radio disabled.');
+        } else {
+          await refreshWifi();
+          nextLogs.push(`Scanned ${networks.length} networks (${isNativeLinux ? 'nmcli hardware' : 'host bridge'}):`);
+          networks.forEach(n =>
+            nextLogs.push(`  ${n.connected ? '*' : ' '} ${n.ssid.padEnd(24)} ${n.signal}%  ${n.autoJoin ? '[AUTO-JOIN]' : ''}`),
+          );
+        }
+        break;
+      }
       case 'ls': {
         const active = files.filter(f => f.folder !== 'trash');
         if (active.length === 0) {
@@ -131,14 +337,16 @@ export function Console() {
         }
         break;
       }
-      case 'sysinfo':
+      case 'sysinfo': {
+        const activeNet = networks.find(n => n.connected);
         nextLogs.push(
           `User: ${account.displayName} (${skegarAddress})`,
           `Mode: ${mode.toUpperCase()} · Thermal: ${settings.thermal.toUpperCase()} · Refresh: ${settings.refresh}Hz`,
+          `Network: ${settings.wifi ? activeNet?.ssid || 'Searching...' : 'Wi-Fi Off'} (${isNativeLinux ? 'Native Linux nmcli' : 'Web Host Bridge'})`,
           `Stash Files: ${files.filter(f => f.folder !== 'trash').length} active · Photos: ${photos.length} · 3D Models: ${models.length}`,
-          `Installed Depot Apps: ${installed.length}`,
         );
         break;
+      }
       case 'who':
         nextLogs.push(skegarAddress);
         break;
@@ -158,7 +366,7 @@ export function Console() {
   const cats = useMemo(() => CATS.filter(c => c.label.toLowerCase().includes(q.toLowerCase())), [q]);
 
   const Row = ({ label, children }: { label: string; children: React.ReactNode }) => (
-    <div className="flex items-center justify-between px-4 py-3 border-b border-white/5">
+    <div className="flex items-center justify-between px-4 py-3 border-b border-white/5 last:border-b-0">
       <span className="text-sm text-white/85">{label}</span>
       {children}
     </div>
@@ -172,7 +380,7 @@ export function Console() {
   );
 
   const SegBtn = ({ on, children, onClick }: { on: boolean; children: React.ReactNode; onClick: () => void }) => (
-    <button onClick={onClick} className={on ? 'flex-1 py-3 rounded-xl text-xs bg-crimson text-white' : 'flex-1 py-3 rounded-xl text-xs glass text-white/70'}>{children}</button>
+    <button onClick={onClick} className={on ? 'flex-1 py-3 rounded-xl text-xs bg-crimson text-white font-semibold' : 'flex-1 py-3 rounded-xl text-xs glass text-white/70'}>{children}</button>
   );
 
   const body: Record<CatId, React.ReactNode> = {
@@ -234,12 +442,12 @@ export function Console() {
     terminal: (
       <div className="rounded-2xl bg-[#06070A] border border-white/15 p-4 font-mono text-xs flex flex-col h-[430px] shadow-2xl">
         <div className="flex items-center justify-between pb-2.5 mb-2.5 border-b border-white/10 text-[11px] text-white/50">
-          <span>skegar-sh · Live VFS & Process Shell</span>
+          <span>skegar-sh · Live VFS, Wi-Fi & Process Shell</span>
           <div className="flex gap-1.5">
-            {['ls', 'sysinfo', 'clear'].map(quick => (
+            {['ls', 'wifi scan', 'sysinfo', 'clear'].map(quick => (
               <button
                 key={quick}
-                onClick={() => runCommand(quick)}
+                onClick={() => void runCommand(quick)}
                 className="px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 text-white/80"
               >
                 {quick}
@@ -260,8 +468,8 @@ export function Console() {
           <input
             value={cmd}
             onChange={e => setCmd(e.target.value)}
-            onKeyDown={e => e.key === 'Enter' && runCommand(cmd)}
-            placeholder="Enter command (e.g. ls, touch plan.md, open rendre)..."
+            onKeyDown={e => e.key === 'Enter' && void runCommand(cmd)}
+            placeholder="Enter command (e.g. wifi scan, ls, touch plan.md, open rendre)..."
             className="flex-1 bg-transparent text-white outline-none"
           />
         </div>
@@ -270,21 +478,150 @@ export function Console() {
     wallpaper: <WallpaperGallery />,
     connect: (
       <>
-        <Group title="Radios">
-          <Row label="Wi-Fi"><Toggle on={settings.wifi} onChange={v => update({ wifi: v })} /></Row>
-          <Row label="Bluetooth"><Toggle on={settings.bluetooth} onChange={v => update({ bluetooth: v })} /></Row>
-          <Row label="Airplane Mode"><Toggle on={settings.airplane} onChange={v => update({ airplane: v, wifi: v ? false : settings.wifi })} /></Row>
-          <Row label="Personal Hotspot"><Toggle on={settings.hotspot} onChange={v => update({ hotspot: v })} /></Row>
-          <Row label="VPN"><Toggle on={settings.vpn} onChange={v => update({ vpn: v })} /></Row>
+        <Group title="Radios & Hardware Bridge">
+          <Row label="Wi-Fi">
+            <Toggle on={settings.wifi && !settings.airplane} onChange={v => void toggleWifiRadio(v)} />
+          </Row>
+          <Row label="Bluetooth">
+            <Toggle on={settings.bluetooth} onChange={v => { sound.click(); update({ bluetooth: v }); }} />
+          </Row>
+          <Row label="Airplane Mode">
+            <Toggle
+              on={settings.airplane}
+              onChange={v => {
+                sound.click();
+                update({ airplane: v, wifi: v ? false : settings.wifi, bluetooth: v ? false : settings.bluetooth });
+                if (v) void toggleWifiRadio(false);
+              }}
+            />
+          </Row>
+          <Row label="Personal Hotspot"><Toggle on={settings.hotspot} onChange={v => { sound.click(); update({ hotspot: v }); }} /></Row>
+          <Row label="VPN"><Toggle on={settings.vpn} onChange={v => { sound.click(); update({ vpn: v }); }} /></Row>
         </Group>
-        <Group title="Wi-Fi Network">
-          <Row label="SkEGAR-5G"><span className="text-xs text-emerald-400">Connected</span></Row>
-          <Row label="Studio-Guest"><span className="text-xs text-white/50">Join?</span></Row>
-        </Group>
+
+        {/* Nearby & Saved Wi-Fi Networks */}
+        <div className="mb-5">
+          <div className="flex items-center justify-between px-1 mb-1.5">
+            <span className="text-[10px] uppercase tracking-wider text-white/40">
+              {isNativeLinux ? 'Hardware Wi-Fi Networks (nmcli)' : 'Device & Nearby Wi-Fi Networks'}
+            </span>
+            <button
+              onClick={() => void refreshWifi()}
+              disabled={!settings.wifi || settings.airplane || scanningWifi}
+              className="text-[11px] text-crimson-light flex items-center gap-1 disabled:opacity-40"
+            >
+              <RefreshCw size={11} className={scanningWifi ? 'animate-spin' : ''} />
+              {scanningWifi ? 'Scanning...' : 'Scan'}
+            </button>
+          </div>
+
+          <div className="glass rounded-2xl overflow-hidden">
+            {!settings.wifi || settings.airplane ? (
+              <div className="p-5 text-center text-xs text-white/50 flex flex-col items-center gap-2">
+                <WifiOff size={20} className="text-white/35" />
+                <span>Wi-Fi is turned off. Turn on Wi-Fi to auto-join saved networks or scan nearby routers.</span>
+              </div>
+            ) : (
+              <>
+                {wifiError && (
+                  <div className="px-4 py-2 bg-rose-500/20 text-xs text-rose-200 border-b border-rose-500/30">
+                    {wifiError}
+                  </div>
+                )}
+                {networks.map(net => (
+                  <div key={net.ssid} className="px-4 py-3 border-b border-white/5 last:border-b-0 space-y-2">
+                    <div className="flex items-center justify-between gap-3">
+                      <button
+                        onClick={() => !net.connected && void connectToNetwork(net)}
+                        className="flex items-center gap-2.5 text-left min-w-0 flex-1"
+                      >
+                        {net.connected ? (
+                          <Check size={15} className="text-emerald-400 shrink-0" />
+                        ) : (
+                          <Wifi size={15} className="text-white/55 shrink-0" />
+                        )}
+                        <div className="min-w-0">
+                          <div className="text-sm text-white font-medium truncate flex items-center gap-1.5">
+                            {net.ssid}
+                            {net.secured && <Lock size={11} className="text-white/40 shrink-0" />}
+                          </div>
+                          <div className="text-[11px] text-white/50">
+                            {net.connected
+                              ? 'Connected · Synced with Device'
+                              : net.saved
+                              ? 'Saved Network'
+                              : `${net.signal}% Signal`}
+                          </div>
+                        </div>
+                      </button>
+
+                      {net.saved && (
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            onClick={() => void toggleAutoJoin(net.ssid, !net.autoJoin)}
+                            className={`px-2.5 py-1 rounded-lg text-[10px] font-semibold transition ${
+                              net.autoJoin
+                                ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/30'
+                                : 'bg-white/10 text-white/55'
+                            }`}
+                            title="Automatically join this network when in range"
+                          >
+                            Auto-Join: {net.autoJoin ? 'On' : 'Off'}
+                          </button>
+                          {net.ssid !== getBrowserActiveSsid() && (
+                            <button
+                              onClick={() => void forgetNetwork(net.ssid)}
+                              className="text-[10px] text-rose-400 hover:underline"
+                            >
+                              Forget
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Password Prompt for Joining New Secured Network */}
+                    {joiningSsid === net.ssid && (
+                      <div className="flex items-center gap-2 pt-1">
+                        <input
+                          type="password"
+                          autoFocus
+                          value={wifiPassword}
+                          onChange={e => setWifiPassword(e.target.value)}
+                          onKeyDown={e => e.key === 'Enter' && void connectToNetwork(net, wifiPassword)}
+                          placeholder={`Enter password for ${net.ssid}`}
+                          className="flex-1 glass rounded-xl px-3 py-1.5 text-xs text-white bg-transparent outline-none"
+                        />
+                        <button
+                          onClick={() => void connectToNetwork(net, wifiPassword)}
+                          className="px-3 py-1.5 rounded-xl bg-crimson text-xs font-semibold text-white"
+                        >
+                          Join
+                        </button>
+                        <button
+                          onClick={() => setJoiningSsid(null)}
+                          className="px-2.5 py-1.5 rounded-xl glass text-xs text-white/65"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </>
+            )}
+          </div>
+          {!isNativeLinux && (
+            <p className="text-[11px] text-white/45 mt-2 px-1">
+              Note: Your current host Wi-Fi automatically inherits <span className="text-white/75">Auto-Join</span>. Once wired to Linux (`nmcli`), toggling Wi-Fi or joining SSIDs controls your physical wireless card directly.
+            </p>
+          )}
+        </div>
+
         <Group title="Bluetooth Devices">
-          <Row label="SkEGAR Keyboard Dock"><span className="text-xs text-emerald-400">{settings.bluetooth ? 'Paired' : 'Off'}</span></Row>
-          <Row label="SkEGAR Stylus"><span className="text-xs text-white/50">Paired</span></Row>
-          <Row label="Crimson Buds"><span className="text-xs text-white/50">Paired</span></Row>
+          <Row label="SkEGAR Keyboard Dock"><span className="text-xs text-emerald-400">{settings.bluetooth && !settings.airplane ? 'Paired' : 'Off'}</span></Row>
+          <Row label="SkEGAR Stylus"><span className="text-xs text-white/50">{settings.bluetooth && !settings.airplane ? 'Paired' : 'Off'}</span></Row>
+          <Row label="Crimson Buds"><span className="text-xs text-white/50">{settings.bluetooth && !settings.airplane ? 'Paired' : 'Off'}</span></Row>
         </Group>
       </>
     ),
