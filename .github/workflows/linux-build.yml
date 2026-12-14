@@ -19,14 +19,18 @@ jobs:
 
       - name: Install dependencies & Electron Builder
         run: |
-          npm install
-          npm install --save-dev electron electron-builder
+          npm install --no-audit --no-fund
+          npm install --save-dev --no-audit --no-fund electron electron-builder
 
       - name: Configure Electron entry & package AppImage
         run: |
           node -e '
             const fs = require("fs");
             const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+            pkg.name = "skegar-system";
+            pkg.version = pkg.version || "1.0.0";
+            pkg.description = pkg.description || "SkEGAR SYSTEM Hybrid Spatial OS";
+            pkg.author = pkg.author || "SkEGAR <ilan@skegar.one>";
             pkg.main = "electron/main.cjs";
             pkg.build = {
               appId: "one.skegar.system",
