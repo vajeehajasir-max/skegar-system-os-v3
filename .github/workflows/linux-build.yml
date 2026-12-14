@@ -24,7 +24,15 @@ jobs:
           const { exec } = require('child_process');
           const fs = require('fs');
 
-          const LIVE_URL = 'https://vercel.app';
+          const LIVE_URL = 'https://skegar-system-os-v3.vercel.app';
+
+          function runCmd(cmd) {
+            return new Promise(resolve => {
+              exec(cmd, (err, stdout, stderr) => {
+                resolve({ ok: !err, stdout: (stdout || '').trim(), stderr: (stderr || '').trim() });
+              });
+            });
+          }
 
           function createWindow() {
             const win = new BrowserWindow({
@@ -58,23 +66,62 @@ jobs:
             });
           }
 
-          ipcMain.handle('skegar:wifi-scan', () => {
-            return new Promise(resolve => {
-              exec('nmcli -t -f SSID,SIGNAL,SECURITY dev wifi list', (err, stdout) => {
-                if (err || !stdout) return resolve([]);
-                const nets = stdout
-                  .trim()
-                  .split('\n')
-                  .map(line => {
-                    const [ssid, signal, security] = line.split(':');
-                    return { ssid: ssid || 'Hidden Network', signal: Number(signal) || 0, security: security || 'Open' };
-                  })
-                  .filter(n => n.ssid && n.ssid !== '--');
-                resolve(nets);
+          // Full nmcli Wi-Fi stack matching Console.tsx
+          ipcMain.handle('skegar:wifi-state', async () => {
+            const radio = await runCmd('nmcli radio wifi');
+            const enabled = radio.stdout === 'enabled';
+            if (!enabled) return { enabled: false, networks: [] };
+
+            const savedRes = await runCmd('nmcli -t -f NAME,TYPE connection show');
+            const savedSet = new Set(
+              savedRes.stdout.split('\n')
+                .filter(l => l.endsWith(':802-11-wireless'))
+                .map(l => l.split(':')[0])
+            );
+
+            const scanRes = await runCmd('nmcli -t -f IN-USE,SSID,SIGNAL,SECURITY dev wifi list --rescan no');
+            const seen = new Set();
+            const networks = [];
+            for (const line of scanRes.stdout.split('\n')) {
+              if (!line) continue;
+              const [inUse, ssid, signal, security] = line.split(':');
+              if (!ssid || ssid === '--' || seen.has(ssid)) continue;
+              seen.add(ssid);
+              networks.push({
+                ssid,
+                signal: Number(signal) || 0,
+                secured: Boolean(security && security !== '--'),
+                connected: inUse === '*',
+                saved: savedSet.has(ssid),
+                autoJoin: savedSet.has(ssid),
               });
-            });
+            }
+            return { enabled: true, networks };
           });
 
+          ipcMain.handle('skegar:wifi-radio', async (_e, enabled) => {
+            await runCmd(`nmcli radio wifi ${enabled ? 'on' : 'off'}`);
+            return enabled;
+          });
+
+          ipcMain.handle('skegar:wifi-connect', async (_e, { ssid, password }) => {
+            const safeSsid = ssid.replace(/"/g, '\\"');
+            const passFlag = password ? ` password "${password.replace(/"/g, '\\"')}"` : '';
+            const res = await runCmd(`nmcli dev wifi connect "${safeSsid}"${passFlag}`);
+            return res.ok ? { ok: true } : { ok: false, error: res.stderr || 'Failed to connect' };
+          });
+
+          ipcMain.handle('skegar:wifi-autojoin', async (_e, { ssid, autoJoin }) => {
+            const safeSsid = ssid.replace(/"/g, '\\"');
+            await runCmd(`nmcli connection modify "${safeSsid}" connection.autoconnect ${autoJoin ? 'yes' : 'no'}`);
+          });
+
+          ipcMain.handle('skegar:wifi-forget', async (_e, ssid) => {
+            const safeSsid = ssid.replace(/"/g, '\\"');
+            await runCmd(`nmcli connection delete "${safeSsid}"`);
+          });
+
+          // Native Linux battery telemetry
           ipcMain.handle('skegar:battery', () => {
             try {
               const base = '/sys/class/power_supply';
@@ -89,6 +136,7 @@ jobs:
             }
           });
 
+          // Launch native Linux applications or borderless web apps
           ipcMain.on('skegar:launch-app', (_event, payload) => {
             const cmd = payload?.linuxCmd || `xdg-open "${payload?.url || ''}"`;
             exec(cmd, () => {});
@@ -106,7 +154,13 @@ jobs:
           contextBridge.exposeInMainWorld('skegarHardware', {
             isNativeLinux: true,
             platform: 'linux-x64',
-            scanWifi: () => ipcRenderer.invoke('skegar:wifi-scan'),
+            wifi: {
+              getState: () => ipcRenderer.invoke('skegar:wifi-state'),
+              setRadio: enabled => ipcRenderer.invoke('skegar:wifi-radio', enabled),
+              connect: (ssid, password, autoJoin) => ipcRenderer.invoke('skegar:wifi-connect', { ssid, password, autoJoin }),
+              setAutoJoin: (ssid, autoJoin) => ipcRenderer.invoke('skegar:wifi-autojoin', { ssid, autoJoin }),
+              forget: ssid => ipcRenderer.invoke('skegar:wifi-forget', ssid),
+            },
             getBattery: () => ipcRenderer.invoke('skegar:battery'),
             launchApp: payload => ipcRenderer.send('skegar:launch-app', payload),
           });
