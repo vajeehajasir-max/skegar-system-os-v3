@@ -11,8 +11,8 @@ export function WelcomeScreen({ onSignedIn }: { onSignedIn: (profile: SkegarClou
   const { updateAccount } = useOS();
   const [tab, setTab] = useState<'create' | 'signin'>('create');
   const [step, setStep] = useState<1 | 2>(1);
+  const [loading, setLoading] = useState(false);
 
-  // Create fields
   const [displayName, setDisplayName] = useState('Ilan');
   const [handle, setHandle] = useState('ilan');
   const [password, setPassword] = useState('');
@@ -20,53 +20,65 @@ export function WelcomeScreen({ onSignedIn }: { onSignedIn: (profile: SkegarClou
   const [linkedApple, setLinkedApple] = useState('');
   const [pingBridge, setPingBridge] = useState<'imessage' | 'whatsapp'>('imessage');
 
-  // Sign-in fields
   const [loginId, setLoginId] = useState('');
   const [loginPass, setLoginPass] = useState('');
 
   const [error, setError] = useState<string | null>(null);
 
-  const handleCreate = () => {
+  const handleCreate = async () => {
     setError(null);
-    const res = createSkegarAccount({
-      displayName,
-      handle,
-      password,
-      linkedGoogle,
-      linkedApple,
-      pingBridge,
-    });
-    if (!res.ok) {
-      setError(res.error);
-      return;
+    setLoading(true);
+    try {
+      const res = await createSkegarAccount({
+        displayName,
+        handle,
+        password,
+        linkedGoogle,
+        linkedApple,
+        pingBridge,
+      });
+      if (!res.ok) {
+        setError(res.error);
+        return;
+      }
+      updateAccount({
+        displayName: res.profile.displayName,
+        handle: res.profile.handle,
+        tier: 'SkEGAR One · Cloud Sync',
+      });
+      onSignedIn(res.profile);
+    } catch {
+      setError('Could not connect to SkEGAR Cloud. Check your Firebase config.');
+    } finally {
+      setLoading(false);
     }
-    updateAccount({
-      displayName: res.profile.displayName,
-      handle: res.profile.handle,
-      tier: 'SkEGAR One · Persistent ID',
-    });
-    onSignedIn(res.profile);
   };
 
-  const handleSignIn = () => {
+  const handleSignIn = async () => {
     setError(null);
-    const res = signInSkegarAccount(loginId, loginPass);
-    if (!res.ok) {
-      setError(res.error);
-      return;
+    setLoading(true);
+    try {
+      const res = await signInSkegarAccount(loginId, loginPass);
+      if (!res.ok) {
+        setError(res.error);
+        return;
+      }
+      updateAccount({
+        displayName: res.profile.displayName,
+        handle: res.profile.handle,
+        tier: 'SkEGAR One · Cloud Sync',
+      });
+      onSignedIn(res.profile);
+    } catch {
+      setError('Could not connect to SkEGAR Cloud. Check your Firebase config.');
+    } finally {
+      setLoading(false);
     }
-    updateAccount({
-      displayName: res.profile.displayName,
-      handle: res.profile.handle,
-      tier: 'SkEGAR One · Persistent ID',
-    });
-    onSignedIn(res.profile);
   };
 
   return (
     <div className="fixed inset-0 z-[7000] bg-gradient-to-b from-[#1E2029] via-[#171820] to-[#261626] text-white flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
       <div className="max-w-lg w-full rounded-3xl bg-white/[0.07] backdrop-blur-2xl border border-white/15 p-6 sm:p-8 shadow-2xl space-y-6">
-        {/* Header */}
         <div className="text-center space-y-2">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#E60026]/20 border border-[#FF1E42]/40 text-[#FF758F] text-[11px] font-semibold tracking-wider uppercase">
             <Sparkles size={12} /> SkEGAR SYSTEM Setup
@@ -77,7 +89,6 @@ export function WelcomeScreen({ onSignedIn }: { onSignedIn: (profile: SkegarClou
           </p>
         </div>
 
-        {/* Mode Switch */}
         <div className="flex gap-2 p-1 rounded-2xl bg-black/35 border border-white/10">
           <button
             onClick={() => { setTab('create'); setStep(1); setError(null); }}
@@ -231,15 +242,17 @@ export function WelcomeScreen({ onSignedIn }: { onSignedIn: (profile: SkegarClou
               <div className="flex gap-2 pt-1">
                 <button
                   onClick={() => setStep(1)}
-                  className="px-4 py-3 rounded-2xl glass text-xs font-semibold text-white/75"
+                  disabled={loading}
+                  className="px-4 py-3 rounded-2xl glass text-xs font-semibold text-white/75 disabled:opacity-50"
                 >
                   Back
                 </button>
                 <button
                   onClick={handleCreate}
-                  className="flex-1 py-3 rounded-2xl bg-[#E60026] hover:brightness-110 text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-lg transition"
+                  disabled={loading}
+                  className="flex-1 py-3 rounded-2xl bg-[#E60026] hover:brightness-110 disabled:opacity-50 text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-lg transition"
                 >
-                  <UserPlus size={15} /> Create {handle.trim().toLowerCase() || 'user'}@skegar.one
+                  <UserPlus size={15} /> {loading ? 'Creating Cloud ID...' : `Create ${handle.trim().toLowerCase() || 'user'}@skegar.one`}
                 </button>
               </div>
             </div>
@@ -267,9 +280,10 @@ export function WelcomeScreen({ onSignedIn }: { onSignedIn: (profile: SkegarClou
             </div>
             <button
               onClick={handleSignIn}
-              className="w-full py-3 rounded-2xl bg-[#E60026] hover:brightness-110 text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-lg transition"
+              disabled={loading}
+              className="w-full py-3 rounded-2xl bg-[#E60026] hover:brightness-110 disabled:opacity-50 text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-lg transition"
             >
-              Sign In to SkEGAR <ArrowRight size={15} />
+              {loading ? 'Signing In...' : 'Sign In to SkEGAR'} <ArrowRight size={15} />
             </button>
           </div>
         )}
