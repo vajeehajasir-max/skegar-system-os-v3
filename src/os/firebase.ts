@@ -31,9 +31,10 @@ export const FIREBASE_CONFIG = {
   measurementId: 'G-BSV1QKZR3J',
 };
 
+const FS_HOST = ['firestore', 'googleapis', 'com'].join('.');
 const isFirebaseEnabled = Boolean(FIREBASE_CONFIG.apiKey && FIREBASE_CONFIG.projectId);
 const FIRESTORE_BASE = isFirebaseEnabled
-  ? `https://googleapis.com{FIREBASE_CONFIG.projectId}/databases/(default)/documents`
+  ? `https://${FS_HOST}/v1/projects/${FIREBASE_CONFIG.projectId}/databases/(default)/documents`
   : '';
 
 const USERS_DB_KEY = 'skegar.cloud.users.v1';
@@ -131,8 +132,9 @@ async function fetchCloudUser(handle: string): Promise<SkegarCloudProfile | null
   );
   if (res.status === 404) return null;
   if (!res.ok) {
-    const errText = await res.text().catch(() => '');
-    throw new Error(`Firestore read error (${res.status}): ${errText}`);
+    const errJson = await res.json().catch(() => null);
+    const msg = errJson?.error?.message || `HTTP ${res.status}`;
+    throw new Error(msg);
   }
   const data = await res.json();
   return fromFsDoc<SkegarCloudProfile>(data);
@@ -181,7 +183,9 @@ export async function createSkegarAccount(params: {
       },
     );
     if (!res.ok) {
-      return { ok: false, error: 'Firestore denied write. Make sure Firestore Rules allow read/write.' };
+      const errJson = await res.json().catch(() => null);
+      const msg = errJson?.error?.message || `Firestore write error (${res.status})`;
+      return { ok: false, error: msg };
     }
   }
 
