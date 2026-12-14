@@ -24,16 +24,16 @@ export function AccountSecurityCard() {
 
   if (!session) return null;
 
-  const saveEcosystem = () => {
-    const updated = updateSkegarProfile(session.uid, {
+  const saveEcosystem = async () => {
+    const updated = await updateSkegarProfile(session.uid, {
       linkedGoogle: googleEmail.trim() || undefined,
       linkedApple: appleEmail.trim() || undefined,
     });
     if (updated) setSession(updated);
   };
 
-  const handlePasswordChange = () => {
-    const res = changeSkegarPassword(session.uid, curPw, newPw);
+  const handlePasswordChange = async () => {
+    const res = await changeSkegarPassword(session.uid, curPw, newPw);
     if (!res.ok) {
       setPwMsg({ ok: false, text: res.error });
       return;
@@ -43,8 +43,8 @@ export function AccountSecurityCard() {
     setPwMsg({ ok: true, text: 'SkEGAR ID password verified and updated.' });
   };
 
-  const handleDelete = () => {
-    const res = deleteSkegarAccount(session.uid, delPw, delHandle);
+  const handleDelete = async () => {
+    const res = await deleteSkegarAccount(session.uid, delPw, delHandle);
     if (!res.ok) {
       setDelErr(res.error);
       return;
@@ -54,7 +54,6 @@ export function AccountSecurityCard() {
 
   return (
     <div className="space-y-5 mt-5">
-      {/* Linked Google & Apple Accounts + Ping Bridge */}
       <div>
         <div className="text-[10px] uppercase tracking-wider text-white/40 px-1 mb-1.5">
           Linked Ecosystem & Ping Sync
@@ -84,8 +83,8 @@ export function AccountSecurityCard() {
           <div className="flex items-center justify-between pt-2 border-t border-white/10">
             <div className="flex gap-2">
               <button
-                onClick={() => {
-                  const u = updateSkegarProfile(session.uid, { pingBridge: 'imessage' });
+                onClick={async () => {
+                  const u = await updateSkegarProfile(session.uid, { pingBridge: 'imessage' });
                   if (u) setSession(u);
                 }}
                 className={`px-3 py-1.5 rounded-xl text-xs font-medium ${
@@ -95,8 +94,8 @@ export function AccountSecurityCard() {
                 iMessage Sync (Recommended)
               </button>
               <button
-                onClick={() => {
-                  const u = updateSkegarProfile(session.uid, { pingBridge: 'whatsapp' });
+                onClick={async () => {
+                  const u = await updateSkegarProfile(session.uid, { pingBridge: 'whatsapp' });
                   if (u) setSession(u);
                 }}
                 className={`px-3 py-1.5 rounded-xl text-xs font-medium ${
@@ -113,7 +112,6 @@ export function AccountSecurityCard() {
         </div>
       </div>
 
-      {/* Verified Password Change */}
       <div>
         <div className="text-[10px] uppercase tracking-wider text-white/40 px-1 mb-1.5 flex items-center gap-1">
           <KeyRound size={11} /> Change SkEGAR ID Password
@@ -149,7 +147,6 @@ export function AccountSecurityCard() {
         </div>
       </div>
 
-      {/* Manual Sign Out & Verified Permanent Deletion */}
       <div>
         <div className="text-[10px] uppercase tracking-wider text-white/40 px-1 mb-1.5">
           Session & Account Danger Zone
