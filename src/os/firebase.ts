@@ -23,7 +23,7 @@ export interface CloudDirectMessage {
 
 export const FIREBASE_CONFIG = {
   apiKey: 'AIzaSyAc0ED5AtnO6LYWAI7B9ytDvqmjWs0d1R4',
-  authDomain: 'skegar-system.firebaseapp.com',
+  authDomain: 'firebaseapp.com',
   projectId: 'skegar-system',
   storageBucket: 'skegar-system.firebasestorage.app',
   messagingSenderId: '182020616223',
@@ -130,7 +130,10 @@ async function fetchCloudUser(handle: string): Promise<SkegarCloudProfile | null
     `${FIRESTORE_BASE}/skegar_users/${encodeURIComponent(handle)}?key=${encodeURIComponent(FIREBASE_CONFIG.apiKey)}`,
   );
   if (res.status === 404) return null;
-  if (!res.ok) throw new Error('Firestore read error');
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    throw new Error(`Firestore read error (${res.status}): ${errText}`);
+  }
   const data = await res.json();
   return fromFsDoc<SkegarCloudProfile>(data);
 }
@@ -178,7 +181,7 @@ export async function createSkegarAccount(params: {
       },
     );
     if (!res.ok) {
-      return { ok: false, error: 'Could not save account to Firestore. Check test mode rules.' };
+      return { ok: false, error: 'Firestore denied write. Make sure Firestore Rules allow read/write.' };
     }
   }
 
