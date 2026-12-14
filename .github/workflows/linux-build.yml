@@ -9,46 +9,47 @@ jobs:
   build-linux:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.ref }}
-
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
 
-      - name: Install dependencies & Electron Builder
+      - name: Fetch Electron Wrapper & Package AppImage
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          npm install --no-audit --no-fund
-          npm install --save-dev --no-audit --no-fund electron electron-builder
+          mkdir -p linux-app/electron
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github.raw" \
+            "https://github.com{{ github.repository }}/contents/electron/main.cjs?ref=${{ github.ref_name }}" \
+            -o linux-app/electron/main.cjs
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github.raw" \
+            "https://github.com{{ github.repository }}/contents/electron/preload.cjs?ref=${{ github.ref_name }}" \
+            -o linux-app/electron/preload.cjs
 
-      - name: Configure Electron entry & package AppImage
-        run: |
-          node -e '
-            const fs = require("fs");
-            const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
-            pkg.name = "skegar-system";
-            pkg.version = pkg.version || "1.0.0";
-            pkg.description = pkg.description || "SkEGAR SYSTEM Hybrid Spatial OS";
-            pkg.author = pkg.author || "SkEGAR <ilan@skegar.one>";
-            pkg.main = "electron/main.cjs";
-            pkg.build = {
-              appId: "one.skegar.system",
-              productName: "SkEGAR-SYSTEM",
-              files: ["electron/**/*", "package.json"],
-              linux: {
-                target: ["AppImage"],
-                category: "System"
+          cd linux-app
+          cat << 'EOF' > package.json
+          {
+            "name": "skegar-system",
+            "version": "1.0.0",
+            "description": "SkEGAR SYSTEM Hybrid Spatial OS",
+            "author": "SkEGAR <ilan@skegar.one>",
+            "main": "electron/main.cjs",
+            "build": {
+              "appId": "one.skegar.system",
+              "productName": "SkEGAR-SYSTEM",
+              "files": ["electron/**/*", "package.json"],
+              "linux": {
+                "target": ["AppImage"],
+                "category": "System"
               }
-            };
-            fs.writeFileSync("package.json", JSON.stringify(pkg, null, 2));
-          '
+            }
+          }
+          EOF
+          npm install --save-dev --no-audit --no-fund electron electron-builder
           npx electron-builder --linux AppImage --publish never
 
       - name: Upload SkEGAR Linux AppImage
         uses: actions/upload-artifact@v4
         with:
           name: SkEGAR-SYSTEM-Linux-AppImage
-          path: dist/*.AppImage
+          path: linux-app/dist/*.AppImage
