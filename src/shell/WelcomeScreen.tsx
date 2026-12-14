@@ -8,7 +8,7 @@ import {
 import { useOS } from '../os/store';
 
 export function WelcomeScreen({ onSignedIn }: { onSignedIn: (profile: SkegarCloudProfile) => void }) {
-  const { updateAccount } = useOS();
+  const { updateAccount, update, setLocked } = useOS();
   const [tab, setTab] = useState<'create' | 'signin'>('create');
   const [step, setStep] = useState<1 | 2>(1);
   const [loading, setLoading] = useState(false);
@@ -24,6 +24,20 @@ export function WelcomeScreen({ onSignedIn }: { onSignedIn: (profile: SkegarClou
   const [loginPass, setLoginPass] = useState('');
 
   const [error, setError] = useState<string | null>(null);
+
+  const finishAuth = (profile: SkegarCloudProfile, rawPassword: string) => {
+    updateAccount({
+      displayName: profile.displayName,
+      handle: profile.handle,
+      tier: 'SkEGAR One · Cloud Sync',
+    });
+    update({
+      passcode: rawPassword,
+      passcodeType: /^\d{4}$/.test(rawPassword) ? '4digit' : /^\d{6}$/.test(rawPassword) ? '6digit' : 'alpha',
+    });
+    setLocked(false);
+    onSignedIn(profile);
+  };
 
   const handleCreate = async () => {
     setError(null);
@@ -41,12 +55,7 @@ export function WelcomeScreen({ onSignedIn }: { onSignedIn: (profile: SkegarClou
         setError(res.error);
         return;
       }
-      updateAccount({
-        displayName: res.profile.displayName,
-        handle: res.profile.handle,
-        tier: 'SkEGAR One · Cloud Sync',
-      });
-      onSignedIn(res.profile);
+      finishAuth(res.profile, password);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Cloud connection error.');
     } finally {
@@ -63,12 +72,7 @@ export function WelcomeScreen({ onSignedIn }: { onSignedIn: (profile: SkegarClou
         setError(res.error);
         return;
       }
-      updateAccount({
-        displayName: res.profile.displayName,
-        handle: res.profile.handle,
-        tier: 'SkEGAR One · Cloud Sync',
-      });
-      onSignedIn(res.profile);
+      finishAuth(res.profile, loginPass);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Cloud connection error.');
     } finally {
@@ -77,7 +81,7 @@ export function WelcomeScreen({ onSignedIn }: { onSignedIn: (profile: SkegarClou
   };
 
   return (
-    <div className="fixed inset-0 z-[7000] bg-gradient-to-b from-[#1E2029] via-[#171820] to-[#261626] text-white flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
+    <div className="fixed inset-0 z-[7000] bg-gradient-to-b from-[#1E2029]/95 via-[#171820]/95 to-[#261626]/95 backdrop-blur-2xl text-white flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
       <div className="max-w-lg w-full rounded-3xl bg-white/[0.07] backdrop-blur-2xl border border-white/15 p-6 sm:p-8 shadow-2xl space-y-6">
         <div className="text-center space-y-2">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#E60026]/20 border border-[#FF1E42]/40 text-[#FF758F] text-[11px] font-semibold tracking-wider uppercase">
