@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Download, Search } from 'lucide-react';
 import { CATALOG, CATEGORIES, PUBLISHER_VERIFIED } from '../os/catalog';
-import { BrandLogo, hasOfficialBrandLogo } from '../os/BrandIcons';
+import { BrandLogo } from '../os/BrandIcons';
 import { useOS } from '../os/store';
 import { Ring, Stars, Toolbar, TBtn, VerifiedBadge } from '../os/ui';
 import type { CatalogApp, Category } from '../os/types';
@@ -10,10 +10,8 @@ const TABS = ['Featured', 'Top Charts', 'Categories', 'Library'] as const;
 type Tab = typeof TABS[number];
 
 function AppTileIcon({ a, className = 'w-7 h-7' }: { a: CatalogApp; className?: string }) {
-  if (hasOfficialBrandLogo(a.id)) {
-    return <BrandLogo id={a.id} className={className} />;
-  }
-  return <span>{a.glyph}</span>;
+  const logo = <BrandLogo id={a.id} className={className} />;
+  return logo || <span>{a.glyph}</span>;
 }
 
 export function Depot() {
