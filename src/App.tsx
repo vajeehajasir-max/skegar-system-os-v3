@@ -134,7 +134,7 @@ function RealThirdPartyLauncher({ id }: { id: string }) {
 
   return (
     <div className="w-full h-full bg-gradient-to-b from-[#121218] via-[#0A0A0E] to-[#050507] text-white flex flex-col items-center justify-center p-6 text-center">
-      <div className="max-w-md w-full rounded-3xl bg-white/[0.06] backdrop-blur-2xl border border-white/15 p-6 sm:p-8 shadow-2xl space-y-5 spring-pop">
+      <div className="max-w-md w-full rounded-3xl glass p-6 sm:p-8 shadow-2xl space-y-5 spring-pop">
         <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-[11px] font-semibold tracking-wide uppercase">
           <ShieldCheck className="w-3.5 h-3.5" /> Official App • Zero Mockups
         </div>
@@ -151,7 +151,7 @@ function RealThirdPartyLauncher({ id }: { id: string }) {
 
         <button
           onClick={launchRealApp}
-          className="w-full py-3.5 px-5 rounded-2xl bg-gradient-to-r from-[#E60026] to-[#FF1E42] hover:brightness-110 active:scale-[0.99] text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-[0_10px_30px_rgba(230,0,38,0.45)] transition"
+          className="w-full py-3.5 px-5 rounded-2xl bg-gradient-to-r from-[#E60026] to-[#FF1E42] hover:brightness-110 active:scale-[0.98] text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-[0_10px_30px_rgba(230,0,38,0.45)] transition"
         >
           Launch Real {spec.name} <ExternalLink className="w-4 h-4" />
         </button>
@@ -220,16 +220,31 @@ function SkegarShell() {
   } = useOS();
   const [hasSession, setHasSession] = React.useState<boolean>(() => Boolean(getActiveSession()));
   const [recentApps, setRecentApps] = useState<string[]>([]);
+  const [closingApp, setClosingApp] = useState<string | null>(null);
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number } | null>(null);
-  const [launchOrigin, setLaunchOrigin] = useState<{ x: number; y: number }>({ x: 500, y: 400 });
+  const [originsMap, setOriginsMap] = useState<Record<string, { x: number; y: number }>>({});
 
   const [dragLift, setDragLift] = useState(0);
-  const gestureRef = useRef<{ startY: number; moved: boolean } | null>(null);
+  const [dragX, setDragX] = useState(0);
+  const gestureRef = useRef<{ startX: number; startY: number; moved: boolean } | null>(null);
 
   const handleLaunchApp = (id: AppId, origin?: { x: number; y: number }) => {
-    if (origin) setLaunchOrigin(origin);
+    if (origin) {
+      setOriginsMap(prev => ({ ...prev, [id]: origin }));
+    }
+    setClosingApp(null);
     setOpenApp(id);
+  };
+
+  // Smooth fly-back-into-icon animation when returning Home in Tablet Mode
+  const dismissToHome = (appId: string) => {
+    sound.click();
+    setClosingApp(appId);
+    setTimeout(() => {
+      setOpenApp(null);
+      setClosingApp(null);
+    }, 310);
   };
 
   useEffect(() => {
@@ -279,10 +294,10 @@ function SkegarShell() {
   }, [openApp, mode, setOpenApp, setWindows]);
 
   const brightnessFilter = `brightness(${Math.max(0.35, settings.brightness / 100)})`;
-  const tabletAppVisible = mode === 'tablet' && Boolean(openApp) && !switcherOpen;
+  const tabletAppVisible = mode === 'tablet' && Boolean(openApp) && !switcherOpen && !closingApp;
 
-  const liveScale = dragLift > 0 ? Math.max(0.68, 1 - dragLift / 550) : 1;
-  const liveRadius = dragLift > 0 ? Math.min(38, dragLift / 4) : 0;
+  const liveScale = dragLift > 0 ? Math.max(0.62, 1 - dragLift / 520) : 1;
+  const liveRadius = dragLift > 0 ? Math.min(44, dragLift / 3.2) : 0;
 
   return (
     <div
@@ -308,36 +323,48 @@ function SkegarShell() {
           <StatusBar onOpenSwitcher={() => setSwitcherOpen(true)} />
           <HomeScreen onLaunchApp={handleLaunchApp} dimmed={tabletAppVisible || switcherOpen} />
 
-          {/* Tablet Fullscreen Active App with Icon-Origin Spring & Live Swipe-Up Gesture */}
+          {/* Tablet Fullscreen Active App with True Icon-Origin Morph & 1:1 Swipe Gesture */}
           {mode === 'tablet' && recentApps.map(appId => {
-            const isActive = openApp === appId && !switcherOpen;
+            const isClosing = closingApp === appId;
+            const isActive = (openApp === appId && !switcherOpen) || isClosing;
+            const origin = originsMap[appId] || { x: window.innerWidth / 2, y: window.innerHeight - 60 };
+
             return (
               <div
                 key={appId}
                 style={{
-                  transformOrigin: `${launchOrigin.x}px ${launchOrigin.y}px`,
-                  transform: dragLift > 0 && isActive ? `translateY(${-dragLift * 0.45}px) scale(${liveScale})` : undefined,
-                  borderRadius: dragLift > 0 && isActive ? `${liveRadius}px` : undefined,
+                  transformOrigin: `${origin.x}px ${origin.y}px`,
+                  transform:
+                    dragLift > 0 && openApp === appId && !isClosing
+                      ? `translate3d(${dragX * 0.45}px, ${-dragLift * 0.55}px, 0) scale(${liveScale})`
+                      : undefined,
+                  borderRadius: dragLift > 0 && openApp === appId && !isClosing ? `${liveRadius}px` : undefined,
                   transition: dragLift > 0 ? 'none' : undefined,
                 }}
-                className={`fixed inset-0 z-[5000] bg-[#08080C] flex flex-col pt-8 pb-6 overflow-hidden shadow-2xl ${
-                  isActive ? 'app-launch-spring pointer-events-auto' : 'hidden pointer-events-none'
+                className={`fixed inset-0 z-[5000] bg-[#08080C] flex flex-col pt-8 pb-6 overflow-hidden shadow-[0_30px_90px_rgba(0,0,0,0.85)] ${
+                  isClosing
+                    ? 'app-close-spring pointer-events-none'
+                    : isActive
+                    ? 'app-launch-spring pointer-events-auto'
+                    : 'hidden pointer-events-none'
                 }`}
               >
                 <div className="flex-1 min-h-0 overflow-y-auto">{renderAppContent(appId)}</div>
 
-                {/* Interactive Swipe-Up Home Gesture Bar */}
+                {/* Interactive 1:1 Swipe-Up Home Gesture Bar */}
                 <div
                   style={{ touchAction: 'none' }}
                   onPointerDown={e => {
                     e.currentTarget.setPointerCapture(e.pointerId);
-                    gestureRef.current = { startY: e.clientY, moved: false };
+                    gestureRef.current = { startX: e.clientX, startY: e.clientY, moved: false };
                   }}
                   onPointerMove={e => {
                     if (!gestureRef.current) return;
                     const dy = Math.max(0, gestureRef.current.startY - e.clientY);
-                    if (dy > 6) gestureRef.current.moved = true;
+                    const dx = e.clientX - gestureRef.current.startX;
+                    if (dy > 6 || Math.abs(dx) > 6) gestureRef.current.moved = true;
                     setDragLift(dy);
+                    setDragX(dx);
                   }}
                   onPointerUp={() => {
                     if (!gestureRef.current) return;
@@ -345,18 +372,18 @@ function SkegarShell() {
                     const wasDragged = gestureRef.current.moved;
                     gestureRef.current = null;
                     setDragLift(0);
+                    setDragX(0);
 
-                    if (!wasDragged || lifted > 130) {
-                      sound.click();
-                      setOpenApp(null);
-                    } else if (lifted > 45) {
+                    if (!wasDragged || lifted > 115) {
+                      dismissToHome(appId);
+                    } else if (lifted > 40) {
                       sound.pop();
                       setSwitcherOpen(true);
                     }
                   }}
-                  className="fixed bottom-0 inset-x-0 h-8 z-[5200] flex items-center justify-center gap-3 cursor-grab active:cursor-grabbing"
+                  className="fixed bottom-0 inset-x-0 h-9 z-[5200] flex items-center justify-center gap-3 cursor-grab active:cursor-grabbing"
                 >
-                  <div className="w-36 h-1.5 rounded-full bg-white/70 hover:bg-white hover:scale-x-105 transition-transform" />
+                  <div className="w-36 h-1.5 rounded-full bg-white/75 hover:bg-white hover:scale-x-105 transition-transform shadow" />
                   {recentApps.length > 0 && (
                     <button
                       onClick={e => {
@@ -364,7 +391,7 @@ function SkegarShell() {
                         sound.pop();
                         setSwitcherOpen(true);
                       }}
-                      className="px-2.5 py-0.5 rounded-full bg-white/15 backdrop-blur-xl border border-white/20 text-[10px] font-semibold text-white/85 hover:bg-white/25 transition flex items-center gap-1"
+                      className="px-2.5 py-0.5 rounded-full glass text-[10px] font-semibold text-white/90 hover:bg-white/25 transition flex items-center gap-1"
                     >
                       <Layers size={10} /> {recentApps.length}
                     </button>
@@ -378,7 +405,7 @@ function SkegarShell() {
           {mode === 'tablet' && switcherOpen && (
             <div
               onClick={() => setSwitcherOpen(false)}
-              className="fixed inset-0 z-[5500] bg-black/70 backdrop-blur-2xl flex flex-col justify-between p-6 pt-14"
+              className="fixed inset-0 z-[5500] bg-black/65 backdrop-blur-2xl flex flex-col justify-between p-6 pt-14"
             >
               <div className="flex items-center justify-between max-w-4xl w-full mx-auto">
                 <span className="font-display text-lg font-bold text-white flex items-center gap-2">
@@ -393,7 +420,7 @@ function SkegarShell() {
                       setOpenApp(null);
                       setSwitcherOpen(false);
                     }}
-                    className="px-3 py-1.5 rounded-full glass text-xs text-white/80 hover:text-white"
+                    className="px-3 py-1.5 rounded-full glass text-xs text-white/85 hover:text-white"
                   >
                     Close All
                   </button>
@@ -416,7 +443,7 @@ function SkegarShell() {
                         setOpenApp(appId);
                         setSwitcherOpen(false);
                       }}
-                      className="spring-pop shrink-0 w-60 sm:w-72 h-80 rounded-3xl bg-gradient-to-b from-white/[0.12] to-white/[0.04] border border-white/20 p-4 flex flex-col justify-between cursor-pointer hover:scale-[1.03] hover:border-[#FF1E42] transition-all shadow-2xl"
+                      className="spring-pop shrink-0 w-60 sm:w-72 h-80 rounded-3xl glass p-4 flex flex-col justify-between cursor-pointer hover:scale-[1.03] hover:border-[#FF1E42] transition-all shadow-2xl"
                     >
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-2.5">
@@ -437,7 +464,7 @@ function SkegarShell() {
                         </button>
                       </div>
 
-                      <div className="flex-1 my-3 rounded-2xl bg-black/55 border border-white/10 flex flex-col items-center justify-center gap-2 p-4 text-center">
+                      <div className="flex-1 my-3 rounded-2xl bg-black/50 border border-white/10 flex flex-col items-center justify-center gap-2 p-4 text-center">
                         <AppIconById id={appId} size={56} hideLabel />
                         <span className="text-xs text-white/60">Tap card to resume live session</span>
                       </div>
@@ -470,7 +497,7 @@ function SkegarShell() {
           {ctxMenu && mode === 'desktop' && (
             <div
               style={{ left: ctxMenu.x, top: ctxMenu.y }}
-              className="fixed z-[8500] w-52 rounded-2xl bg-[#15161E]/95 backdrop-blur-2xl border border-white/20 p-1.5 shadow-2xl spring-pop text-xs"
+              className="fixed z-[8500] w-52 rounded-2xl glass-dark p-1.5 shadow-2xl spring-pop text-xs"
             >
               <button
                 onClick={() => { setOpenApp('stash'); setCtxMenu(null); }}
