@@ -1,21 +1,3 @@
-import { initializeApp, getApps } from 'firebase/app';
-import {
-  getFirestore,
-  collection,
-  doc,
-  getDoc,
-  getDocs,
-  setDoc,
-  updateDoc,
-  deleteDoc,
-  addDoc,
-  query,
-  where,
-  orderBy,
-  onSnapshot,
-  type Firestore,
-} from 'firebase/firestore';
-
 export interface SkegarCloudProfile {
   uid: string;
   displayName: string;
@@ -39,27 +21,68 @@ export interface CloudDirectMessage {
   bridgeTag?: 'SkEGAR' | 'iMessage Bridge' | 'WhatsApp Bridge';
 }
 
-// 1. PASTE YOUR 6 FIREBASE CONFIG VALUES HERE
 export const FIREBASE_CONFIG = {
-  apiKey: '',
-  authDomain: '',
-  projectId: '',
-  storageBucket: '',
-  messagingSenderId: '',
-  appId: '',
+  apiKey: 'AIzaSyAc0ED5AtnO6LYWAI7B9ytDvqmjWs0d1R4',
+  authDomain: 'skegar-system.firebaseapp.com',
+  projectId: 'skegar-system',
+  storageBucket: 'skegar-system.firebasestorage.app',
+  messagingSenderId: '182020616223',
+  appId: '1:182020616223:web:7b7ec2bef6a6a6f092a52a',
+  measurementId: 'G-BSV1QKZR3J',
 };
 
 const isFirebaseEnabled = Boolean(FIREBASE_CONFIG.apiKey && FIREBASE_CONFIG.projectId);
-let db: Firestore | null = null;
-
-if (isFirebaseEnabled) {
-  const app = getApps().length ? getApps()[0] : initializeApp(FIREBASE_CONFIG);
-  db = getFirestore(app);
-}
+const FIRESTORE_BASE = isFirebaseEnabled
+  ? `https://googleapis.com{FIREBASE_CONFIG.projectId}/databases/(default)/documents`
+  : '';
 
 const USERS_DB_KEY = 'skegar.cloud.users.v1';
 const SESSION_KEY = 'skegar.cloud.session.v1';
 const MESSAGES_DB_KEY = 'skegar.cloud.messages.v1';
+
+type FsVal =
+  | { stringValue: string }
+  | { integerValue: string }
+  | { booleanValue: boolean }
+  | { arrayValue: { values?: FsVal[] } }
+  | { nullValue: null };
+
+function toFsFields(obj: Record<string, unknown>): Record<string, FsVal> {
+  const fields: Record<string, FsVal> = {};
+  for (const [k, v] of Object.entries(obj)) {
+    if (v === undefined || v === null) continue;
+    if (typeof v === 'string') fields[k] = { stringValue: v };
+    else if (typeof v === 'number') fields[k] = { integerValue: String(Math.floor(v)) };
+    else if (typeof v === 'boolean') fields[k] = { booleanValue: v };
+    else if (Array.isArray(v)) {
+      fields[k] = {
+        arrayValue: {
+          values: v.map(item => ({ stringValue: String(item) })),
+        },
+      };
+    }
+  }
+  return fields;
+}
+
+function fromFsDoc<T>(docObj: { name?: string; fields?: Record<string, Record<string, unknown>> }): T {
+  const out: Record<string, unknown> = {};
+  if (docObj.name) {
+    out.id = docObj.name.split('/').pop() || '';
+  }
+  const fields = docObj.fields || {};
+  for (const [k, val] of Object.entries(fields)) {
+    if ('stringValue' in val) out[k] = val.stringValue;
+    else if ('integerValue' in val) out[k] = Number(val.integerValue);
+    else if ('doubleValue' in val) out[k] = Number(val.doubleValue);
+    else if ('booleanValue' in val) out[k] = Boolean(val.booleanValue);
+    else if ('arrayValue' in val) {
+      const arr = (val.arrayValue as { values?: Array<{ stringValue?: string }> })?.values || [];
+      out[k] = arr.map(x => x.stringValue ?? '');
+    }
+  }
+  return out as T;
+}
 
 function simpleHash(pw: string): string {
   let h = 2166136261;
@@ -101,6 +124,17 @@ export function signOutSkegarId() {
   localStorage.removeItem(SESSION_KEY);
 }
 
+async function fetchCloudUser(handle: string): Promise<SkegarCloudProfile | null> {
+  if (!isFirebaseEnabled) return null;
+  const res = await fetch(
+    `${FIRESTORE_BASE}/skegar_users/${encodeURIComponent(handle)}?key=${encodeURIComponent(FIREBASE_CONFIG.apiKey)}`,
+  );
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error('Firestore read error');
+  const data = await res.json();
+  return fromFsDoc<SkegarCloudProfile>(data);
+}
+
 export async function createSkegarAccount(params: {
   displayName: string;
   handle: string;
@@ -113,9 +147,9 @@ export async function createSkegarAccount(params: {
   if (cleanHandle.length < 2) return { ok: false, error: 'Handle must be at least 2 characters.' };
   if (params.password.length < 4) return { ok: false, error: 'Password must be at least 4 characters.' };
 
-  if (db) {
-    const existingSnap = await getDoc(doc(db, 'skegar_users', cleanHandle));
-    if (existingSnap.exists()) {
+  if (isFirebaseEnabled) {
+    const existing = await fetchCloudUser(cleanHandle);
+    if (existing) {
       return { ok: false, error: `${cleanHandle}@skegar.one is already taken.` };
     }
   } else if (readLocalUsers().some(u => u.handle === cleanHandle)) {
@@ -134,9 +168,20 @@ export async function createSkegarAccount(params: {
     createdAt: Date.now(),
   };
 
-  if (db) {
-    await setDoc(doc(db, 'skegar_users', cleanHandle), profile);
+  if (isFirebaseEnabled) {
+    const res = await fetch(
+      `${FIRESTORE_BASE}/skegar_users?documentId=${encodeURIComponent(cleanHandle)}&key=${encodeURIComponent(FIREBASE_CONFIG.apiKey)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fields: toFsFields(profile as unknown as Record<string, unknown>) }),
+      },
+    );
+    if (!res.ok) {
+      return { ok: false, error: 'Could not save account to Firestore. Check test mode rules.' };
+    }
   }
+
   upsertLocalUser(profile);
   localStorage.setItem(SESSION_KEY, profile.uid);
   return { ok: true, profile };
@@ -147,11 +192,10 @@ export async function signInSkegarAccount(
   password: string,
 ): Promise<{ ok: true; profile: SkegarCloudProfile } | { ok: false; error: string }> {
   const clean = handleOrEmail.toLowerCase().replace('@skegar.one', '').trim();
-  let found: SkegarCloudProfile | undefined;
+  let found: SkegarCloudProfile | null | undefined;
 
-  if (db) {
-    const snap = await getDoc(doc(db, 'skegar_users', clean));
-    if (snap.exists()) found = snap.data() as SkegarCloudProfile;
+  if (isFirebaseEnabled) {
+    found = await fetchCloudUser(clean);
   } else {
     found = readLocalUsers().find(u => u.handle === clean);
   }
@@ -174,9 +218,17 @@ export async function updateSkegarProfile(
   if (!current) return null;
   const updated: SkegarCloudProfile = { ...current, ...patch };
 
-  if (db) {
-    await updateDoc(doc(db, 'skegar_users', current.handle), patch);
+  if (isFirebaseEnabled) {
+    await fetch(
+      `${FIRESTORE_BASE}/skegar_users/${encodeURIComponent(current.handle)}?key=${encodeURIComponent(FIREBASE_CONFIG.apiKey)}`,
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fields: toFsFields(updated as unknown as Record<string, unknown>) }),
+      },
+    );
   }
+
   upsertLocalUser(updated);
   return updated;
 }
@@ -193,11 +245,18 @@ export async function changeSkegarPassword(
     return { ok: false, error: 'Current password verification failed.' };
   }
 
-  const nextHash = simpleHash(newPassword);
-  if (db) {
-    await updateDoc(doc(db, 'skegar_users', user.handle), { passwordHash: nextHash });
+  const updated: SkegarCloudProfile = { ...user, passwordHash: simpleHash(newPassword) };
+  if (isFirebaseEnabled) {
+    await fetch(
+      `${FIRESTORE_BASE}/skegar_users/${encodeURIComponent(user.handle)}?key=${encodeURIComponent(FIREBASE_CONFIG.apiKey)}`,
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fields: toFsFields(updated as unknown as Record<string, unknown>) }),
+      },
+    );
   }
-  upsertLocalUser({ ...user, passwordHash: nextHash });
+  upsertLocalUser(updated);
   return { ok: true };
 }
 
@@ -215,8 +274,11 @@ export async function deleteSkegarAccount(
     return { ok: false, error: `Type "${user.handle}" to confirm permanent deletion.` };
   }
 
-  if (db) {
-    await deleteDoc(doc(db, 'skegar_users', user.handle));
+  if (isFirebaseEnabled) {
+    await fetch(
+      `${FIRESTORE_BASE}/skegar_users/${encodeURIComponent(user.handle)}?key=${encodeURIComponent(FIREBASE_CONFIG.apiKey)}`,
+      { method: 'DELETE' },
+    );
   }
   writeLocalUsers(readLocalUsers().filter(u => u.uid !== uid));
   localStorage.removeItem(SESSION_KEY);
@@ -224,11 +286,19 @@ export async function deleteSkegarAccount(
 }
 
 export async function listRegisteredAccounts(excludeUid?: string): Promise<SkegarCloudProfile[]> {
-  if (db) {
-    const snap = await getDocs(collection(db, 'skegar_users'));
-    return snap.docs
-      .map(d => d.data() as SkegarCloudProfile)
-      .filter(u => u.uid !== excludeUid);
+  if (isFirebaseEnabled) {
+    try {
+      const res = await fetch(
+        `${FIRESTORE_BASE}/skegar_users?key=${encodeURIComponent(FIREBASE_CONFIG.apiKey)}`,
+      );
+      if (res.ok) {
+        const data = await res.json();
+        const docs = (data.documents || []) as Array<{ name?: string; fields?: Record<string, Record<string, unknown>> }>;
+        return docs
+          .map(d => fromFsDoc<SkegarCloudProfile>(d))
+          .filter(u => u.uid && u.uid !== excludeUid);
+      }
+    } catch {}
   }
   return readLocalUsers().filter(u => u.uid !== excludeUid);
 }
@@ -242,9 +312,21 @@ export async function sendCloudMessage(
     at: Date.now(),
   };
 
-  if (db) {
-    const ref = await addDoc(collection(db, 'ping_messages'), payload);
-    return { ...payload, id: ref.id };
+  if (isFirebaseEnabled) {
+    try {
+      const res = await fetch(
+        `${FIRESTORE_BASE}/ping_messages?key=${encodeURIComponent(FIREBASE_CONFIG.apiKey)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ fields: toFsFields(payload as unknown as Record<string, unknown>) }),
+        },
+      );
+      if (res.ok) {
+        const created = await res.json();
+        return fromFsDoc<CloudDirectMessage>(created);
+      }
+    } catch {}
   }
 
   const full: CloudDirectMessage = {
@@ -263,27 +345,48 @@ export function subscribeToCloudThread(
   handleB: string,
   onUpdate: (messages: CloudDirectMessage[]) => void,
 ): () => void {
-  const pair = [handleA, handleB].sort();
-  if (db) {
-    const q = query(
-      collection(db, 'ping_messages'),
-      where('participants', '==', pair),
-      orderBy('at', 'asc'),
-    );
-    return onSnapshot(q, snap => {
-      const msgs = snap.docs.map(d => ({ id: d.id, ...(d.data() as Omit<CloudDirectMessage, 'id'>) }));
-      onUpdate(msgs);
-    });
+  if (isFirebaseEnabled) {
+    let active = true;
+    const poll = async () => {
+      if (!active) return;
+      try {
+        const res = await fetch(
+          `${FIRESTORE_BASE}/ping_messages?pageSize=200&key=${encodeURIComponent(FIREBASE_CONFIG.apiKey)}`,
+        );
+        if (res.ok) {
+          const data = await res.json();
+          const docs = (data.documents || []) as Array<{ name?: string; fields?: Record<string, Record<string, unknown>> }>;
+          const thread = docs
+            .map(d => fromFsDoc<CloudDirectMessage>(d))
+            .filter(
+              m =>
+                (m.fromHandle === handleA && m.toHandle === handleB) ||
+                (m.fromHandle === handleB && m.toHandle === handleA),
+            )
+            .sort((a, b) => a.at - b.at);
+          if (active) onUpdate(thread);
+        }
+      } catch {}
+    };
+
+    void poll();
+    const timer = setInterval(() => void poll(), 2000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
   }
 
   try {
     const all: CloudDirectMessage[] = JSON.parse(localStorage.getItem(MESSAGES_DB_KEY) || '[]');
     onUpdate(
-      all.filter(
-        m =>
-          (m.fromHandle === handleA && m.toHandle === handleB) ||
-          (m.fromHandle === handleB && m.toHandle === handleA),
-      ),
+      all
+        .filter(
+          m =>
+            (m.fromHandle === handleA && m.toHandle === handleB) ||
+            (m.fromHandle === handleB && m.toHandle === handleA),
+        )
+        .sort((a, b) => a.at - b.at),
     );
   } catch {
     onUpdate([]);
