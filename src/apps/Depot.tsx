@@ -1,13 +1,20 @@
 import React, { useMemo, useState } from 'react';
 import { Download, Search } from 'lucide-react';
 import { CATALOG, CATEGORIES, PUBLISHER_VERIFIED } from '../os/catalog';
-import { BrandLogo } from '../os/BrandIcons';
+import { BrandLogo, hasOfficialBrandLogo } from '../os/BrandIcons';
 import { useOS } from '../os/store';
 import { Ring, Stars, Toolbar, TBtn, VerifiedBadge } from '../os/ui';
 import type { CatalogApp, Category } from '../os/types';
 
 const TABS = ['Featured', 'Top Charts', 'Categories', 'Library'] as const;
 type Tab = typeof TABS[number];
+
+function AppTileIcon({ a, className = 'w-7 h-7' }: { a: CatalogApp; className?: string }) {
+  if (hasOfficialBrandLogo(a.id)) {
+    return <BrandLogo id={a.id} className={className} />;
+  }
+  return <span>{a.glyph}</span>;
+}
 
 export function Depot() {
   const { installed, install, uninstall } = useOS();
@@ -46,7 +53,7 @@ export function Depot() {
         <div className="p-6 max-w-2xl mx-auto fade-up">
           <div className="flex items-center gap-5">
             <div className="squircle w-24 h-24 flex items-center justify-center text-4xl font-display font-bold shadow-xl" style={{ background: detail.bg, color: detail.fg || '#fff' }}>
-              <BrandLogo id={detail.id} className="w-12 h-12" />
+              <AppTileIcon a={detail} className="w-12 h-12" />
             </div>
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-2">
@@ -80,7 +87,7 @@ export function Depot() {
             {[0, 1, 2].map(i => (
               <div key={i} className="aspect-[9/13] rounded-xl border border-white/10 relative overflow-hidden" style={{ background: `linear-gradient(160deg, ${typeof detail.bg === 'string' && detail.bg.startsWith('#') ? detail.bg : '#E60026'}33, #0a0a0a)` }}>
                 <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 opacity-80">
-                  <BrandLogo id={detail.id} className="w-10 h-10" />
+                  <AppTileIcon a={detail} className="w-10 h-10" />
                   <span className="text-[9px] text-white/60 px-2 text-center">{['Workspace view', 'Live session', 'Export flow'][i]}</span>
                 </div>
               </div>
@@ -132,7 +139,7 @@ export function Depot() {
                     <div className="text-xs text-white/70">{a.name} · {a.publisher}</div>
                   </div>
                   <div className="absolute top-4 right-4 squircle w-12 h-12 flex items-center justify-center text-xl font-bold shadow-lg" style={{ background: 'rgba(0,0,0,0.28)', color: '#fff' }}>
-                    <BrandLogo id={a.id} className="w-7 h-7" />
+                    <AppTileIcon a={a} className="w-7 h-7" />
                   </div>
                 </button>
               ))}
@@ -197,13 +204,13 @@ function Section({ title, apps, onOpen, ranked }: { title: string; apps: Catalog
   );
 }
 
-function Row({ a, onOpen, rank, installed }: { a: CatalogApp; onOpen: () => void; rank?: number; installed?: boolean }) {
+function Row({ a, rank, onOpen, installed }: { a: CatalogApp; rank?: number; onOpen: () => void; installed?: boolean }) {
   const { install, uninstall } = useOS();
   return (
     <button onClick={onOpen} className="w-full flex items-center gap-3 p-2 rounded-xl hover:bg-white/5 transition-colors text-left">
       {rank !== undefined && <span className="w-5 text-center text-white/40 text-sm">{rank}</span>}
       <span className="squircle w-12 h-12 flex items-center justify-center text-lg font-display font-bold shrink-0" style={{ background: a.bg, color: a.fg || '#fff' }}>
-        <BrandLogo id={a.id} className="w-7 h-7" />
+        <AppTileIcon a={a} className="w-7 h-7" />
       </span>
       <span className="flex-1 min-w-0">
         <span className="flex items-center gap-1.5">
