@@ -31,8 +31,7 @@ function SkegarVectorIcon({ id, fallback }: { id: string; fallback?: { glyph: st
     case 'rotary':
       return (
         <div className="w-full h-full rounded-[23.5%] bg-gradient-to-br from-[#FF1E42] via-[#C8001E] to-[#3B0008] p-2.5 flex items-center justify-center relative overflow-hidden border border-white/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.45)]">
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_20%,rgba(255,255,255,0.45),transparent_60%)]" />
-          <svg viewBox="0 0 48 48" className="w-full h-full drop-shadow">
+          <svg viewBox="0 0 48 48" className="w-full h-full">
             <circle cx="24" cy="24" r="18" fill="none" stroke="rgba(255,255,255,0.9)" strokeWidth="2.4" />
             <circle cx="24" cy="24" r="7" fill="rgba(10,10,14,0.7)" stroke="rgba(255,255,255,0.55)" strokeWidth="1.5" />
             {[0, 36, 72, 108, 144, 180, 216, 252, 288].map((deg, idx) => {
@@ -54,7 +53,6 @@ function SkegarVectorIcon({ id, fallback }: { id: string; fallback?: { glyph: st
     case 'ping':
       return (
         <div className="w-full h-full rounded-[23.5%] bg-gradient-to-br from-[#FF3B5C] via-[#D90429] to-[#2B050D] p-2.5 flex items-center justify-center relative overflow-hidden border border-white/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.45)]">
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_25%_20%,rgba(255,255,255,0.4),transparent_55%)]" />
           <svg viewBox="0 0 48 48" className="w-full h-full">
             <path
               d="M10 22c0-7.2 6.3-13 14-13s14 5.8 14 13-6.3 13-14 13c-2.3 0-4.5-.5-6.4-1.4L10 37l2.2-6.5C10.8 28.2 10 25.2 10 22z"
@@ -70,7 +68,6 @@ function SkegarVectorIcon({ id, fallback }: { id: string; fallback?: { glyph: st
     case 'shutter':
       return (
         <div className="w-full h-full rounded-[23.5%] bg-gradient-to-br from-[#2B2D38] via-[#14151C] to-[#07070A] border border-white/25 p-2.5 flex items-center justify-center relative overflow-hidden shadow-[inset_0_1px_0_rgba(255,255,255,0.35)]">
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_20%,rgba(255,255,255,0.28),transparent_60%)]" />
           <svg viewBox="0 0 48 48" className="w-full h-full">
             <circle cx="24" cy="24" r="17" fill="#090A0E" stroke="rgba(255,255,255,0.5)" strokeWidth="2" />
             <circle cx="24" cy="24" r="11" fill="#172554" stroke="#FF1E42" strokeWidth="1.8" />
@@ -94,7 +91,6 @@ function SkegarVectorIcon({ id, fallback }: { id: string; fallback?: { glyph: st
     case 'cutline':
       return (
         <div className="w-full h-full rounded-[23.5%] bg-gradient-to-br from-[#7C3AED] via-[#4F46E5] to-[#1E1B4B] p-2.5 flex items-center justify-center relative overflow-hidden border border-white/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.45)]">
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_25%_20%,rgba(255,255,255,0.35),transparent_60%)]" />
           <svg viewBox="0 0 48 48" className="w-full h-full">
             <rect x="8" y="12" width="32" height="24" rx="5" fill="rgba(10,10,20,0.55)" stroke="rgba(255,255,255,0.8)" strokeWidth="2" />
             <line x1="24" y1="7" x2="24" y2="41" stroke="#FF2A54" strokeWidth="2.5" strokeLinecap="round" />
@@ -106,7 +102,6 @@ function SkegarVectorIcon({ id, fallback }: { id: string; fallback?: { glyph: st
     case 'rendre':
       return (
         <div className="w-full h-full rounded-[23.5%] bg-gradient-to-br from-[#18181B] via-[#27272A] to-[#09090B] border border-[#FF1E42]/60 p-2.5 flex items-center justify-center relative overflow-hidden shadow-[inset_0_1px_0_rgba(255,255,255,0.35)]">
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_20%,rgba(255,30,66,0.42),transparent_65%)]" />
           <svg viewBox="0 0 48 48" className="w-full h-full">
             <polygon
               points="24,7 39,15.5 39,32.5 24,41 9,32.5 9,15.5"
@@ -124,7 +119,6 @@ function SkegarVectorIcon({ id, fallback }: { id: string; fallback?: { glyph: st
     case 'stash':
       return (
         <div className="w-full h-full rounded-[23.5%] bg-gradient-to-br from-[#0EA5E9] via-[#0284C7] to-[#0C4A6E] p-2.5 flex items-center justify-center relative overflow-hidden border border-white/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.45)]">
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_25%_20%,rgba(255,255,255,0.4),transparent_60%)]" />
           <svg viewBox="0 0 48 48" className="w-full h-full">
             <path d="M8 16a4 4 0 014-4h8l4 4h12a4 4 0 014 4v14a4 4 0 01-4 4H12a4 4 0 01-4-4V16z" fill="rgba(255,255,255,0.95)" />
             <rect x="14" y="23" width="20" height="3" rx="1.5" fill="#0284C7" />
@@ -136,7 +130,6 @@ function SkegarVectorIcon({ id, fallback }: { id: string; fallback?: { glyph: st
     case 'depot':
       return (
         <div className="w-full h-full rounded-[23.5%] bg-gradient-to-br from-[#E60026] via-[#990019] to-[#1A0005] border border-white/25 p-2.5 flex items-center justify-center relative overflow-hidden shadow-[inset_0_1px_0_rgba(255,255,255,0.45)]">
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_20%,rgba(255,255,255,0.38),transparent_60%)]" />
           <svg viewBox="0 0 48 48" className="w-full h-full">
             <rect x="11" y="16" width="26" height="23" rx="5" fill="rgba(255,255,255,0.95)" />
             <path d="M18 16v-3a6 6 0 0112 0v3" fill="none" stroke="#FFFFFF" strokeWidth="2.6" strokeLinecap="round" />
@@ -148,7 +141,6 @@ function SkegarVectorIcon({ id, fallback }: { id: string; fallback?: { glyph: st
     case 'console':
       return (
         <div className="w-full h-full rounded-[23.5%] bg-gradient-to-br from-[#52525B] via-[#27272A] to-[#09090B] border border-white/25 p-2.5 flex items-center justify-center relative overflow-hidden shadow-[inset_0_1px_0_rgba(255,255,255,0.35)]">
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_20%,rgba(255,255,255,0.3),transparent_60%)]" />
           <svg viewBox="0 0 48 48" className="w-full h-full">
             <circle cx="24" cy="24" r="13" fill="none" stroke="rgba(255,255,255,0.88)" strokeWidth="2.4" strokeDasharray="5 3" />
             <circle cx="24" cy="24" r="6" fill="#FF1E42" stroke="#FFFFFF" strokeWidth="1.8" />
@@ -188,8 +180,7 @@ function SkegarVectorIcon({ id, fallback }: { id: string; fallback?: { glyph: st
             color: fallback?.fg || '#FFFFFF',
           }}
         >
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_25%_20%,rgba(255,255,255,0.34),transparent_60%)]" />
-          <IconComp className="w-6 h-6 drop-shadow relative z-10" strokeWidth={2.1} />
+          <IconComp className="w-6 h-6 relative z-10" strokeWidth={2.1} />
         </div>
       );
     }
@@ -245,13 +236,13 @@ export function AppIconById({
             e.stopPropagation();
             onRemove();
           }}
-          className="absolute -top-1.5 -left-1.5 z-20 w-5 h-5 rounded-full bg-white/95 text-black flex items-center justify-center shadow-md hover:scale-110 transition"
+          className="absolute -top-1.5 -left-1.5 z-20 w-5 h-5 rounded-full bg-white/95 text-black flex items-center justify-center shadow-md"
         >
           <X size={11} strokeWidth={3} />
         </button>
       )}
       {!!badge && badge > 0 && (
-        <span className="absolute -top-1.5 -right-1.5 z-20 min-w-[20px] h-[20px] px-1.5 rounded-full bg-[#FF1E42] text-white text-[11px] font-bold flex items-center justify-center shadow-[0_4px_12px_rgba(255,30,66,0.65)] border border-white/30">
+        <span className="absolute -top-1.5 -right-1.5 z-20 min-w-[20px] h-[20px] px-1.5 rounded-full bg-[#FF1E42] text-white text-[11px] font-bold flex items-center justify-center border border-white/30">
           {badge}
         </span>
       )}
@@ -263,19 +254,15 @@ export function AppIconById({
             y: Math.round(rect.top + rect.height / 2),
           });
         }}
-        style={{
-          width: size,
-          height: size,
-          transitionTimingFunction: 'cubic-bezier(0.22, 1.35, 0.36, 1)',
-        }}
-        className={`rounded-[23.5%] shadow-[0_14px_30px_rgba(0,0,0,0.48)] transition-transform duration-200 group-hover:scale-105 active:scale-[0.86] focus:outline-none ${
+        style={{ width: size, height: size }}
+        className={`rounded-[23.5%] shadow-lg transition-transform duration-150 active:scale-[0.86] focus:outline-none ${
           wiggle ? 'wiggle' : ''
         }`}
       >
         <SkegarVectorIcon id={id} fallback={meta as { glyph: string; bg: string; fg?: string }} />
       </button>
       {!hideLabel && (
-        <span className="text-[11px] sm:text-xs font-medium text-white/95 tracking-tight truncate max-w-[78px] drop-shadow-[0_1px_3px_rgba(0,0,0,0.75)]">
+        <span className="text-[11px] sm:text-xs font-medium text-white/95 tracking-tight truncate max-w-[78px]">
           {meta.name}
         </span>
       )}
@@ -296,9 +283,9 @@ export function HomeScreen({
   } = useOS();
 
   const [spotlightOpen, setSpotlightOpen] = useState(false);
-  const [pullY, setPullY] = useState(0);
   const [query, setQuery] = useState('');
-  const pullRef = useRef<{ startY: number } | null>(null);
+  const canvasRef = useRef<HTMLDivElement>(null);
+  const pullRef = useRef<{ startY: number; lastDy: number } | null>(null);
 
   const launch = (id: AppId, origin?: { x: number; y: number }) => {
     if (wiggle) return;
@@ -335,7 +322,6 @@ export function HomeScreen({
   const dateStr = now.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' });
   const isDesktop = mode === 'desktop';
 
-  // Desktop Mode: Clean widescreen canvas + Desktop File Icons + Telemetry Widget
   if (isDesktop) {
     const desktopFiles = files.filter(f => f.folder !== 'trash').slice(0, 8);
     return (
@@ -343,12 +329,12 @@ export function HomeScreen({
         <div className="pointer-events-auto grid grid-flow-col grid-rows-5 gap-3 content-start">
           <button
             onClick={() => launch('stash')}
-            className="w-24 p-2 rounded-2xl hover:bg-white/10 active:scale-95 flex flex-col items-center gap-1.5 text-center transition group"
+            className="w-24 p-2 rounded-2xl hover:bg-white/10 active:scale-95 flex flex-col items-center gap-1.5 text-center transition"
           >
-            <div className="w-12 h-12 rounded-2xl bg-sky-500/25 border border-sky-400/40 flex items-center justify-center group-hover:scale-105 transition-transform">
+            <div className="w-12 h-12 rounded-2xl bg-sky-500/25 border border-sky-400/40 flex items-center justify-center">
               <Folder size={22} className="text-sky-300" />
             </div>
-            <span className="text-[11px] font-medium text-white drop-shadow">On My SkEGAR</span>
+            <span className="text-[11px] font-medium text-white">On My SkEGAR</span>
           </button>
 
           {desktopFiles.map(f => (
@@ -358,25 +344,25 @@ export function HomeScreen({
                 sound.pop();
                 openFileInApp(f);
               }}
-              className="w-24 p-2 rounded-2xl hover:bg-white/10 active:scale-95 flex flex-col items-center gap-1.5 text-center transition group"
+              className="w-24 p-2 rounded-2xl hover:bg-white/10 active:scale-95 flex flex-col items-center gap-1.5 text-center transition"
             >
               {f.kind === 'image' && f.dataUrl ? (
-                <img src={f.dataUrl} alt={f.name} className="w-12 h-12 rounded-xl object-cover border border-white/25 shadow-lg group-hover:scale-105 transition-transform" />
+                <img src={f.dataUrl} alt={f.name} className="w-12 h-12 rounded-xl object-cover border border-white/25" />
               ) : (
                 <div
-                  className="w-12 h-12 rounded-2xl border border-white/20 flex items-center justify-center shadow-lg group-hover:scale-105 transition-transform"
+                  className="w-12 h-12 rounded-2xl border border-white/20 flex items-center justify-center"
                   style={{ background: `${f.color}33` }}
                 >
                   <FileText size={20} style={{ color: f.color }} />
                 </div>
               )}
-              <span className="text-[11px] font-medium text-white/90 truncate w-full drop-shadow">{f.name}</span>
+              <span className="text-[11px] font-medium text-white/90 truncate w-full">{f.name}</span>
             </button>
           ))}
         </div>
 
         <div className="pointer-events-auto hidden md:flex flex-col items-end gap-3">
-          <div className="w-64 rounded-3xl glass p-4 shadow-xl">
+          <div className="w-64 rounded-3xl glass p-4">
             <div className="flex items-center justify-between text-[10px] uppercase tracking-widest text-white/55 font-semibold">
               <span className="flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-[#FF1E42] animate-pulse" />
@@ -400,30 +386,33 @@ export function HomeScreen({
     );
   }
 
-  // Tablet Touch Mode: Clean breathing iPadOS canvas + 1:1 Swipe-Down Spotlight
   return (
     <div
+      ref={canvasRef}
       style={{
-        transform: dimmed ? 'scale(0.92)' : `translateY(${Math.min(28, pullY * 0.22)}px)`,
-        filter: dimmed ? 'blur(16px) brightness(0.65)' : 'none',
-        opacity: dimmed ? 0.55 : 1,
-        transition: pullY > 0 ? 'none' : 'all 450ms cubic-bezier(0.22, 1.25, 0.36, 1)',
+        transform: dimmed ? 'scale(0.94)' : 'scale(1)',
+        opacity: dimmed ? 0.35 : 1,
+        transition: 'transform 320ms cubic-bezier(0.32, 0.72, 0, 1), opacity 280ms ease',
+        willChange: 'transform, opacity',
       }}
       onPointerDown={e => {
         if ((e.target as HTMLElement).closest('button, input')) return;
-        pullRef.current = { startY: e.clientY };
+        pullRef.current = { startY: e.clientY, lastDy: 0 };
       }}
       onPointerMove={e => {
-        if (!pullRef.current) return;
+        if (!pullRef.current || !canvasRef.current) return;
         const dy = Math.max(0, e.clientY - pullRef.current.startY);
-        setPullY(dy);
+        pullRef.current.lastDy = dy;
+        canvasRef.current.style.transition = 'none';
+        canvasRef.current.style.transform = `translate3d(0, ${Math.min(26, dy * 0.22)}px, 0)`;
       }}
       onPointerUp={() => {
-        if (!pullRef.current) return;
-        const pulled = pullY;
+        if (!pullRef.current || !canvasRef.current) return;
+        const pulled = pullRef.current.lastDy;
         pullRef.current = null;
-        setPullY(0);
-        if (pulled > 65) {
+        canvasRef.current.style.transition = 'transform 320ms cubic-bezier(0.32, 0.72, 0, 1)';
+        canvasRef.current.style.transform = 'scale(1)';
+        if (pulled > 60) {
           sound.pop();
           setSpotlightOpen(true);
         }
@@ -435,22 +424,6 @@ export function HomeScreen({
       className="absolute inset-0 overflow-hidden flex flex-col justify-between pt-12 pb-26 px-6 sm:px-10"
     >
       {wiggle && <div className="fixed inset-0 bg-black/35 z-[10]" onClick={() => setWiggle(false)} />}
-
-      {/* Live Finger-Pull Spotlight Hint */}
-      {pullY > 12 && !spotlightOpen && (
-        <div
-          style={{
-            opacity: Math.min(1, pullY / 70),
-            transform: `translateY(${Math.min(20, pullY * 0.3)}px)`,
-          }}
-          className="fixed top-10 inset-x-0 flex justify-center z-[25] pointer-events-none"
-        >
-          <div className="px-4 py-1.5 rounded-full glass text-xs font-medium text-white flex items-center gap-2">
-            <Search size={13} className="text-[#FF4D6A]" />
-            <span>{pullY > 65 ? 'Release for Spotlight' : 'Pull down for Spotlight'}</span>
-          </div>
-        </div>
-      )}
 
       {/* Breathing iPadOS Widget Row */}
       <div className="w-full max-w-3xl mx-auto z-[15] grid gap-3.5 grid-cols-2 sm:grid-cols-3">
@@ -559,7 +532,7 @@ export function HomeScreen({
           <Search size={11} className="text-[#FF4D6A]" /> Search
         </button>
 
-        <div className="pointer-events-auto rounded-[30px] glass px-4 sm:px-5 py-2.5 flex items-center gap-3.5 sm:gap-4 shadow-[0_20px_50px_rgba(0,0,0,0.65)]">
+        <div className="pointer-events-auto rounded-[30px] glass px-4 sm:px-5 py-2.5 flex items-center gap-3.5 sm:gap-4 shadow-2xl">
           {dock.map(id => (
             <AppIconById
               key={id}
@@ -577,7 +550,7 @@ export function HomeScreen({
       {spotlightOpen && (
         <div
           onClick={() => { setSpotlightOpen(false); setQuery(''); }}
-          className="fixed inset-0 z-[6500] bg-black/45 backdrop-blur-xl flex flex-col items-center pt-16 px-4"
+          className="fixed inset-0 z-[6500] bg-black/50 backdrop-blur-md flex flex-col items-center pt-16 px-4"
         >
           <div
             onClick={e => e.stopPropagation()}
