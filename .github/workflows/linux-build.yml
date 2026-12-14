@@ -14,17 +14,103 @@ jobs:
         with:
           node-version: 22
 
-      - name: Fetch Electron Wrapper & Package AppImage
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Create Electron Wrapper & Package AppImage
         run: |
           mkdir -p linux-app/electron
-          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github.raw" \
-            "https://github.com{{ github.repository }}/contents/electron/main.cjs?ref=${{ github.ref_name }}" \
-            -o linux-app/electron/main.cjs
-          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github.raw" \
-            "https://github.com{{ github.repository }}/contents/electron/preload.cjs?ref=${{ github.ref_name }}" \
-            -o linux-app/electron/preload.cjs
+
+          cat << 'EOF' > linux-app/electron/main.cjs
+          const { app, BrowserWindow, ipcMain, session } = require('electron');
+          const path = require('path');
+          const { exec } = require('child_process');
+          const fs = require('fs');
+
+          const LIVE_URL = 'https://vercel.app';
+
+          function createWindow() {
+            const win = new BrowserWindow({
+              width: 1440,
+              height: 900,
+              fullscreen: true,
+              autoHideMenuBar: true,
+              backgroundColor: '#000000',
+              webPreferences: {
+                preload: path.join(__dirname, 'preload.cjs'),
+                contextIsolation: true,
+                nodeIntegration: false,
+                sandbox: false,
+              },
+            });
+
+            session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => {
+              const allowed = ['media', 'mediaKeySystem', 'geolocation', 'notifications', 'fullscreen'];
+              callback(allowed.includes(permission));
+            });
+
+            win.loadURL(LIVE_URL);
+
+            win.webContents.on('before-input-event', (_event, input) => {
+              if (input.key === 'F11' && input.type === 'keyDown') {
+                win.setFullScreen(!win.isFullScreen());
+              }
+              if ((input.control || input.meta) && input.key.toLowerCase() === 'r' && input.type === 'keyDown') {
+                win.webContents.reloadIgnoringCache();
+              }
+            });
+          }
+
+          ipcMain.handle('skegar:wifi-scan', () => {
+            return new Promise(resolve => {
+              exec('nmcli -t -f SSID,SIGNAL,SECURITY dev wifi list', (err, stdout) => {
+                if (err || !stdout) return resolve([]);
+                const nets = stdout
+                  .trim()
+                  .split('\n')
+                  .map(line => {
+                    const [ssid, signal, security] = line.split(':');
+                    return { ssid: ssid || 'Hidden Network', signal: Number(signal) || 0, security: security || 'Open' };
+                  })
+                  .filter(n => n.ssid && n.ssid !== '--');
+                resolve(nets);
+              });
+            });
+          });
+
+          ipcMain.handle('skegar:battery', () => {
+            try {
+              const base = '/sys/class/power_supply';
+              const entries = fs.readdirSync(base);
+              const bat = entries.find(e => e.startsWith('BAT'));
+              if (!bat) return null;
+              const level = Number(fs.readFileSync(path.join(base, bat, 'capacity'), 'utf8').trim());
+              const status = fs.readFileSync(path.join(base, bat, 'status'), 'utf8').trim();
+              return { level, charging: status === 'Charging' || status === 'Full' };
+            } catch {
+              return null;
+            }
+          });
+
+          ipcMain.on('skegar:launch-app', (_event, payload) => {
+            const cmd = payload?.linuxCmd || `xdg-open "${payload?.url || ''}"`;
+            exec(cmd, () => {});
+          });
+
+          app.whenReady().then(createWindow);
+          app.on('window-all-closed', () => {
+            if (process.platform !== 'darwin') app.quit();
+          });
+          EOF
+
+          cat << 'EOF' > linux-app/electron/preload.cjs
+          const { contextBridge, ipcRenderer } = require('electron');
+
+          contextBridge.exposeInMainWorld('skegarHardware', {
+            isNativeLinux: true,
+            platform: 'linux-x64',
+            scanWifi: () => ipcRenderer.invoke('skegar:wifi-scan'),
+            getBattery: () => ipcRenderer.invoke('skegar:battery'),
+            launchApp: payload => ipcRenderer.send('skegar:launch-app', payload),
+          });
+          EOF
 
           cd linux-app
           cat << 'EOF' > package.json
@@ -45,6 +131,7 @@ jobs:
             }
           }
           EOF
+
           npm install --save-dev --no-audit --no-fund electron electron-builder
           npx electron-builder --linux AppImage --publish never
 
