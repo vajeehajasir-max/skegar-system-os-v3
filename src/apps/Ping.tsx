@@ -23,6 +23,7 @@ import {
   listRegisteredAccounts,
   sendCloudMessage,
   subscribeToCloudThread,
+  subscribeToIncomingThreads,
   type SkegarCloudProfile,
 } from '../os/firebase';
 import type { Conversation, Message } from '../os/types';
@@ -136,6 +137,60 @@ export function Ping() {
     listRegisteredAccounts(session?.uid).then(setRegisteredUsers).catch(() => {});
   }, [showNewChat, session?.uid]);
 
+  // Auto-discover any incoming or outgoing @skegar.one threads in Firestore
+  useEffect(() => {
+    const myHandle = session?.handle || skegarAddress.replace('@skegar.one', '');
+    if (!myHandle) return;
+    return subscribeToIncomingThreads(myHandle, allMsgs => {
+      const byPeer = new Map<string, typeof allMsgs>();
+      allMsgs.forEach(m => {
+        const peer = m.fromHandle === myHandle ? m.toHandle : m.fromHandle;
+        if (!peer) return;
+        const arr = byPeer.get(peer) || [];
+        arr.push(m);
+        byPeer.set(peer, arr);
+      });
+
+      setConversations(prev => {
+        let next = [...prev];
+        byPeer.forEach((msgs, peer) => {
+          const convId = `user_${peer}`;
+          const mapped: Message[] = msgs.map(cm => ({
+            id: cm.id,
+            from: cm.fromHandle === myHandle ? 'me' : 'them',
+            text: cm.text,
+            at: cm.at,
+            reactions: [],
+            kind: 'encrypted',
+          }));
+          const idx = next.findIndex(c => c.id === convId);
+          if (idx === -1) {
+            next = [
+              {
+                id: convId,
+                name: `${peer.charAt(0).toUpperCase() + peer.slice(1)} · ${peer}@skegar.one`,
+                color: '#FF1E42',
+                pinned: false,
+                unread: selId === convId ? 0 : 1,
+                messages: mapped,
+              },
+              ...next,
+            ];
+          } else if (mapped.length !== next[idx].messages.length) {
+            const hasNew = mapped.length > next[idx].messages.length;
+            next[idx] = {
+              ...next[idx],
+              unread: selId === convId ? 0 : hasNew ? next[idx].unread + 1 : next[idx].unread,
+              messages: mapped,
+            };
+          }
+        });
+        return next;
+      });
+    });
+  }, [session?.handle, skegarAddress, selId, setConversations]);
+
+  // Real-time sync for the currently open thread
   useEffect(() => {
     if (!selId || !selId.startsWith('user_')) return;
     const targetHandle = selId.replace('user_', '');
