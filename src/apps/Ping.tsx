@@ -20,9 +20,10 @@ import { sound } from '../os/sound';
 import { useOS } from '../os/store';
 import {
   getActiveSession,
-  getCloudThread,
   listRegisteredAccounts,
   sendCloudMessage,
+  subscribeToCloudThread,
+  type SkegarCloudProfile,
 } from '../os/firebase';
 import type { Conversation, Message } from '../os/types';
 
@@ -115,6 +116,7 @@ export function Ping() {
   const [replyTo, setReplyTo] = useState<Message | null>(null);
   const [showShare, setShowShare] = useState(false);
   const [showNewChat, setShowNewChat] = useState(false);
+  const [registeredUsers, setRegisteredUsers] = useState<SkegarCloudProfile[]>([]);
   const [customHandle, setCustomHandle] = useState('');
   const [search, setSearch] = useState('');
   const [recording, setRecording] = useState(false);
@@ -129,7 +131,35 @@ export function Ping() {
     .filter(c => c.name.toLowerCase().includes(search.toLowerCase()))
     .sort((a, b) => Number(b.pinned) - Number(a.pinned) || lastAt(b) - lastAt(a));
 
-  const registeredUsers = listRegisteredAccounts(session?.uid);
+  useEffect(() => {
+    if (!showNewChat) return;
+    listRegisteredAccounts(session?.uid).then(setRegisteredUsers).catch(() => {});
+  }, [showNewChat, session?.uid]);
+
+  useEffect(() => {
+    if (!selId || !selId.startsWith('user_')) return;
+    const targetHandle = selId.replace('user_', '');
+    const myHandle = session?.handle || skegarAddress.replace('@skegar.one', '');
+
+    const unsub = subscribeToCloudThread(myHandle, targetHandle, cloudMsgs => {
+      setConversations(cs =>
+        cs.map(c => {
+          if (c.id !== selId) return c;
+          const mapped: Message[] = cloudMsgs.map(cm => ({
+            id: cm.id,
+            from: cm.fromHandle === myHandle ? 'me' : 'them',
+            text: cm.text,
+            at: cm.at,
+            reactions: [],
+            kind: 'encrypted',
+          }));
+          return { ...c, messages: mapped };
+        }),
+      );
+    });
+
+    return () => unsub();
+  }, [selId, session?.handle, skegarAddress, setConversations]);
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' });
@@ -147,23 +177,13 @@ export function Ping() {
       return;
     }
 
-    const myHandle = session?.handle || skegarAddress.replace('@skegar.one', '');
-    const priorCloud = getCloudThread(myHandle, handle).map(cm => ({
-      id: cm.id,
-      from: (cm.fromHandle === myHandle ? 'me' : 'them') as 'me' | 'them',
-      text: cm.text,
-      at: cm.at,
-      reactions: [],
-      kind: 'encrypted' as const,
-    }));
-
     const newConv: Conversation = {
       id: convId,
       name: bridgeLabel ? `${name} (${bridgeLabel})` : `${name} · ${handle}@skegar.one`,
       color: '#FF1E42',
       pinned: false,
       unread: 0,
-      messages: priorCloud,
+      messages: [],
     };
 
     setConversations(prev => [newConv, ...prev]);
@@ -173,7 +193,7 @@ export function Ping() {
     sound.pop();
   };
 
-  const send = (effect?: Message['effect'], attachment?: Message['attachment']) => {
+  const send = async (effect?: Message['effect'], attachment?: Message['attachment']) => {
     if (!sel || (!draft.trim() && !attachment)) return;
     sound.send();
     const textOut = draft.trim() || (attachment ? `Shared ${attachment.name}` : '');
@@ -195,7 +215,7 @@ export function Ping() {
 
     if (sel.id.startsWith('user_') && session) {
       const targetHandle = sel.id.replace('user_', '');
-      sendCloudMessage({
+      await sendCloudMessage({
         fromHandle: session.handle,
         toHandle: targetHandle,
         text: textOut,
@@ -252,7 +272,6 @@ export function Ping() {
     pushNotif({ app: 'Rotary', title: 'Rotary', body: `Audio call with ${sel?.name ?? 'contact'} connected` });
   };
 
-  // Real Microphone Audio Recording for Voice Notes
   const record = async () => {
     if (recording) {
       setRecording(false);
@@ -477,7 +496,6 @@ export function Ping() {
                         : 'bg-white/[0.09] backdrop-blur-xl border border-white/10 text-white/95 rounded-bl-sm'
                     }`}
                   >
-                    {/* Rich Attachment Card (Real Photo / 3D Model / Stash File) */}
                     {m.attachment && (
                       <div className="mb-2 rounded-xl overflow-hidden bg-black/35 border border-white/15">
                         {m.attachment.type === 'photo' && m.attachment.dataUrl && (
@@ -497,7 +515,6 @@ export function Ping() {
                       </div>
                     )}
 
-                    {/* Real Playable Voice Note */}
                     {m.audioSeconds ? (
                       <div className="space-y-1">
                         <div className="text-[11px] opacity-85">Voice note · {m.audioSeconds}s</div>
@@ -507,7 +524,6 @@ export function Ping() {
                       m.text
                     )}
 
-                    {/* Hover Tapback Bar */}
                     <div
                       className={`hidden group-hover:flex items-center gap-1 absolute -top-7 ${
                         mine ? 'right-0' : 'left-0'
@@ -567,7 +583,7 @@ export function Ping() {
             <input
               value={draft}
               onChange={e => setDraft(e.target.value)}
-              onKeyDown={e => e.key === 'Enter' && send()}
+              onKeyDown={e => e.key === 'Enter' && void send()}
               placeholder={
                 sel.id === 'depot-weekly-ai'
                   ? 'Ask Depot Weekly about Linux kernel, Blender, UE5 updates...'
@@ -585,7 +601,7 @@ export function Ping() {
               <Mic size={15} />
             </button>
             <button
-              onClick={() => send()}
+              onClick={() => void send()}
               className="w-9 h-9 rounded-full bg-[#E60026] hover:brightness-110 flex items-center justify-center shrink-0 shadow"
               title="Send"
             >
@@ -602,7 +618,7 @@ export function Ping() {
                   <button
                     key={p.id}
                     onClick={() => {
-                      send(undefined, { type: 'photo', name: p.title || `Shutter_Photo_${idx + 1}.jpg`, dataUrl: p.dataUrl });
+                      void send(undefined, { type: 'photo', name: p.title || `Shutter_Photo_${idx + 1}.jpg`, dataUrl: p.dataUrl });
                       setShowShare(false);
                     }}
                     className="px-2.5 py-1 rounded-lg glass hover:bg-white/15 flex items-center gap-1.5 shrink-0"
@@ -615,7 +631,7 @@ export function Ping() {
                   <button
                     key={m.id}
                     onClick={() => {
-                      send(undefined, { type: 'model', name: `${m.title.replace(/\s+/g, '_')}.obj` });
+                      void send(undefined, { type: 'model', name: `${m.title.replace(/\s+/g, '_')}.obj` });
                       setShowShare(false);
                     }}
                     className="px-2.5 py-1 rounded-lg glass hover:bg-white/15 shrink-0"
@@ -627,7 +643,7 @@ export function Ping() {
                   <button
                     key={f.id}
                     onClick={() => {
-                      send(undefined, { type: f.kind === 'image' ? 'photo' : 'file', name: f.name, dataUrl: f.dataUrl });
+                      void send(undefined, { type: f.kind === 'image' ? 'photo' : 'file', name: f.name, dataUrl: f.dataUrl });
                       setShowShare(false);
                     }}
                     className="px-2.5 py-1 rounded-lg glass hover:bg-white/15 shrink-0"
@@ -642,7 +658,7 @@ export function Ping() {
                   <button
                     key={ef}
                     onClick={() => {
-                      send(ef);
+                      void send(ef);
                       setShowShare(false);
                     }}
                     className="px-2.5 py-1 rounded-lg bg-[#E60026]/25 text-[#FF758F] capitalize shrink-0"
@@ -668,7 +684,7 @@ export function Ping() {
               <div>
                 <h3 className="font-display text-base font-bold text-white">New Ping Conversation</h3>
                 <p className="text-[11px] text-white/50">
-                  Select a registered @skegar.one account or bridge a contact
+                  Select a registered @skegar.one account or enter any handle
                 </p>
               </div>
               <button onClick={() => setShowNewChat(false)} className="p-1.5 rounded-full glass">
@@ -704,7 +720,7 @@ export function Ping() {
               </div>
               {registeredUsers.length === 0 ? (
                 <div className="p-4 rounded-2xl bg-white/[0.04] text-xs text-white/55 text-center space-y-1">
-                  <div>No other @skegar.one accounts created on this device yet.</div>
+                  <div>No other @skegar.one accounts found yet.</div>
                   <div className="text-[11px] text-white/40">
                     Type any handle above (like <span className="font-mono text-white/70">nuh@skegar.one</span>) to start a thread.
                   </div>
