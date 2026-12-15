@@ -11,6 +11,8 @@ jobs:
     steps:
       - name: Checkout SkEGAR Source
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
