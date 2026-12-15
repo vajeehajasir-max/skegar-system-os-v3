@@ -1,4 +1,4 @@
-name: Build SkEGAR Linux AppImage
+name: Build SkEGAR Linux OS
 
 on:
   push:
@@ -9,22 +9,30 @@ jobs:
   build-linux:
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout SkEGAR Source
+        uses: actions/checkout@v4
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
 
-      - name: Create Electron Wrapper & Package AppImage
+      - name: Build SkEGAR Web Core
+        run: |
+          npm install --no-audit --no-fund
+          npm run build
+
+      - name: Package Standalone Linux OS AppImage
         run: |
           mkdir -p linux-app/electron
+          cp -r dist linux-app/dist
 
           cat << 'EOF' > linux-app/electron/main.cjs
           const { app, BrowserWindow, ipcMain, session } = require('electron');
           const path = require('path');
           const { exec } = require('child_process');
           const fs = require('fs');
-
-          const LIVE_URL = 'https://skegar-system-os-v3.vercel.app';
+          const os = require('os');
 
           function runCmd(cmd) {
             return new Promise(resolve => {
@@ -54,19 +62,20 @@ jobs:
               callback(allowed.includes(permission));
             });
 
-            win.loadURL(LIVE_URL);
+            // Boots 100% offline from bundled SkEGAR build
+            win.loadFile(path.join(__dirname, '../dist/index.html'));
 
             win.webContents.on('before-input-event', (_event, input) => {
               if (input.key === 'F11' && input.type === 'keyDown') {
                 win.setFullScreen(!win.isFullScreen());
               }
               if ((input.control || input.meta) && input.key.toLowerCase() === 'r' && input.type === 'keyDown') {
-                win.webContents.reloadIgnoringCache();
+                win.webContents.reload();
               }
             });
           }
 
-          // Full nmcli Wi-Fi stack matching Console.tsx
+          // Wi-Fi Hardware Bridge (nmcli)
           ipcMain.handle('skegar:wifi-state', async () => {
             const radio = await runCmd('nmcli radio wifi');
             const enabled = radio.stdout === 'enabled';
@@ -121,7 +130,7 @@ jobs:
             await runCmd(`nmcli connection delete "${safeSsid}"`);
           });
 
-          // Native Linux battery telemetry
+          // Battery Telemetry
           ipcMain.handle('skegar:battery', () => {
             try {
               const base = '/sys/class/power_supply';
@@ -136,7 +145,37 @@ jobs:
             }
           });
 
-          // Launch native Linux applications or borderless web apps
+          // System Power Controls (Shutdown, Reboot, Suspend)
+          ipcMain.on('skegar:power', (_e, action) => {
+            if (action === 'shutdown') exec('systemctl poweroff');
+            else if (action === 'reboot') exec('systemctl reboot');
+            else if (action === 'sleep') exec('systemctl suspend');
+          });
+
+          // Real Home Directory Listing for Stash
+          ipcMain.handle('skegar:fs-list', () => {
+            try {
+              const home = os.homedir();
+              const dirs = ['Documents', 'Pictures', 'Downloads'];
+              const results = [];
+              for (const d of dirs) {
+                const fullDir = path.join(home, d);
+                if (!fs.existsSync(fullDir)) continue;
+                for (const name of fs.readdirSync(fullDir).slice(0, 25)) {
+                  const p = path.join(fullDir, name);
+                  const stat = fs.statSync(p);
+                  if (stat.isFile()) {
+                    results.push({ name: `${d}/${name}`, path: p, size: `${Math.max(1, Math.round(stat.size / 1024))} KB` });
+                  }
+                }
+              }
+              return results;
+            } catch {
+              return [];
+            }
+          });
+
+          // Launch Native Linux Apps
           ipcMain.on('skegar:launch-app', (_event, payload) => {
             const cmd = payload?.linuxCmd || `xdg-open "${payload?.url || ''}"`;
             exec(cmd, () => {});
@@ -162,6 +201,8 @@ jobs:
               forget: ssid => ipcRenderer.invoke('skegar:wifi-forget', ssid),
             },
             getBattery: () => ipcRenderer.invoke('skegar:battery'),
+            power: action => ipcRenderer.send('skegar:power', action),
+            listHomeFiles: () => ipcRenderer.invoke('skegar:fs-list'),
             launchApp: payload => ipcRenderer.send('skegar:launch-app', payload),
           });
           EOF
@@ -177,7 +218,7 @@ jobs:
             "build": {
               "appId": "one.skegar.system",
               "productName": "SkEGAR-SYSTEM",
-              "files": ["electron/**/*", "package.json"],
+              "files": ["electron/**/*", "dist/**/*", "package.json"],
               "linux": {
                 "target": ["AppImage"],
                 "category": "System"
@@ -189,7 +230,7 @@ jobs:
           npm install --save-dev --no-audit --no-fund electron electron-builder
           npx electron-builder --linux AppImage --publish never
 
-      - name: Upload SkEGAR Linux AppImage
+      - name: Upload SkEGAR Linux OS AppImage
         uses: actions/upload-artifact@v4
         with:
           name: SkEGAR-SYSTEM-Linux-AppImage
