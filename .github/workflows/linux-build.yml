@@ -5,17 +5,23 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build-linux:
     runs-on: ubuntu-latest
     steps:
       - name: Download SkEGAR Source (SHA-256 Safe)
         run: |
-          curl -sL -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
+          curl -fSL -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
+            -H "Accept: application/vnd.github+json" \
             "https://github.com{{ github.repository }}/zipball/${{ github.ref_name }}" \
             -o repo.zip
-          unzip -q repo.zip
-          mv */* .
+          unzip -q repo.zip -d extracted
+          shopt -s dotglob
+          mv extracted/*/* .
+          rm -rf repo.zip extracted
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
