@@ -16,7 +16,7 @@ jobs:
         run: |
           curl -fSL -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
             -H "Accept: application/vnd.github+json" \
-            "https://github.com{{ github.repository }}/zipball/${{ github.ref_name }}" \
+            "${{ github.api_url }}/repos/${{ github.repository }}/zipball/${{ github.ref_name }}" \
             -o repo.zip
           unzip -q repo.zip -d extracted
           shopt -s dotglob
