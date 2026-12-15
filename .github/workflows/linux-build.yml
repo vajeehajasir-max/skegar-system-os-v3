@@ -55,15 +55,17 @@ jobs:
           mkdir -p linux-app/electron linux-app/bundled-libs
           cp -r dist linux-app/dist
 
-          cp -L /usr/lib/x86_64-linux-gnu/libnss3.so* linux-app/bundled-libs/
-          cp -L /usr/lib/x86_64-linux-gnu/libnssutil3.so* linux-app/bundled-libs/
-          cp -L /usr/lib/x86_64-linux-gnu/libsmime3.so* linux-app/bundled-libs/
-          cp -L /usr/lib/x86_64-linux-gnu/libssl3.so* linux-app/bundled-libs/
-          cp -L /usr/lib/x86_64-linux-gnu/libnspr4.so* linux-app/bundled-libs/
-          cp -L /usr/lib/x86_64-linux-gnu/libplc4.so* linux-app/bundled-libs/
-          cp -L /usr/lib/x86_64-linux-gnu/libplds4.so* linux-app/bundled-libs/
-          cp -L /usr/lib/x86_64-linux-gnu/libasound.so.2* linux-app/bundled-libs/
-          cp -L /usr/lib/x86_64-linux-gnu/nss/*.so* linux-app/bundled-libs/
+          find /usr/lib -type f \( \
+            -name "libnss*.so*" -o \
+            -name "libsmime3.so*" -o \
+            -name "libssl3.so*" -o \
+            -name "libnspr4.so*" -o \
+            -name "libplc4.so*" -o \
+            -name "libplds4.so*" -o \
+            -name "libsoftokn3.so*" -o \
+            -name "libfreebl*.so*" -o \
+            -name "libasound.so*" \
+          \) -exec cp -L {} linux-app/bundled-libs/ \;
 
           cat << 'EOF' > linux-app/electron/main.cjs
           const { app, BrowserWindow, ipcMain, session } = require('electron');
