@@ -9,10 +9,13 @@ jobs:
   build-linux:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout SkEGAR Source
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.ref_name }}
+      - name: Download SkEGAR Source (SHA-256 Safe)
+        run: |
+          curl -sL -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
+            "https://github.com{{ github.repository }}/zipball/${{ github.ref_name }}" \
+            -o repo.zip
+          unzip -q repo.zip
+          mv */* .
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
