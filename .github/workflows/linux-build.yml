@@ -77,7 +77,7 @@ jobs:
 
           const OTA_DIR = path.join(app.getPath('userData'), 'skegar-ota-current');
           const FACTORY_INDEX = path.join(__dirname, '../dist/index.html');
-          const DEFAULT_OTA_URL = 'https://github.com';
+          const DEFAULT_OTA_URL = 'https://githubusercontent.com';
 
           function getBootEntry() {
             const otaIndex = path.join(OTA_DIR, 'index.html');
@@ -299,18 +299,21 @@ jobs:
           npx electron-builder --linux AppImage --publish never
           cd ..
 
-      - name: Publish OTA System Update Bundle
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish OTA System Update to ota-updates Branch
         run: |
           cd dist
           zip -rq ../skegar-ota-update.zip .
           cd ..
-          gh release delete latest-ota --yes || true
-          gh release create latest-ota skegar-ota-update.zip \
-            --title "SkEGAR OS Latest System Update" \
-            --notes "Automated OTA bundle for SkEGAR SYSTEM OS" \
-            --target "${{ github.sha }}"
+          mkdir ota-repo && cd ota-repo
+          git init --object-format=sha256
+          git config user.name "SkEGAR Build Bot"
+          git config user.email "bot@skegar.one"
+          cp ../skegar-ota-update.zip .
+          git add skegar-ota-update.zip
+          git commit -m "OTA update ${{ github.sha }}"
+          git branch -M ota-updates
+          git push --force "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com{{ github.repository }}.git" ota-updates
+          cd ..
 
       - name: Upload SkEGAR Linux OS AppImage
         uses: actions/upload-artifact@v4
