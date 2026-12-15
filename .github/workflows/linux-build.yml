@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-linux:
@@ -54,6 +54,8 @@ jobs:
           sudo apt-get update && sudo apt-get install -y libnss3 libasound2t64 libgbm1
           mkdir -p linux-app/electron linux-app/bundled-libs
           cp -r dist linux-app/dist
+
+          # Copy all required NSS, NSPR, Crypto & ALSA shared libraries
           cp -L /usr/lib/x86_64-linux-gnu/libnss3.so* linux-app/bundled-libs/
           cp -L /usr/lib/x86_64-linux-gnu/libnssutil3.so* linux-app/bundled-libs/
           cp -L /usr/lib/x86_64-linux-gnu/libsmime3.so* linux-app/bundled-libs/
@@ -62,6 +64,7 @@ jobs:
           cp -L /usr/lib/x86_64-linux-gnu/libplc4.so* linux-app/bundled-libs/
           cp -L /usr/lib/x86_64-linux-gnu/libplds4.so* linux-app/bundled-libs/
           cp -L /usr/lib/x86_64-linux-gnu/libasound.so.2* linux-app/bundled-libs/
+          cp -L /usr/lib/x86_64-linux-gnu/nss/*.so* linux-app/bundled-libs/
 
           cat << 'EOF' > linux-app/electron/main.cjs
           const { app, BrowserWindow, ipcMain, session } = require('electron');
@@ -69,6 +72,15 @@ jobs:
           const { exec } = require('child_process');
           const fs = require('fs');
           const os = require('os');
+
+          const OTA_DIR = path.join(app.getPath('userData'), 'skegar-ota-current');
+          const FACTORY_INDEX = path.join(__dirname, '../dist/index.html');
+          const REPO_SLUG = '${{ github.repository }}';
+
+          function getBootEntry() {
+            const otaIndex = path.join(OTA_DIR, 'index.html');
+            return fs.existsSync(otaIndex) ? otaIndex : FACTORY_INDEX;
+          }
 
           function runCmd(cmd) {
             return new Promise(resolve => {
@@ -98,7 +110,7 @@ jobs:
               callback(allowed.includes(permission));
             });
 
-            win.loadFile(path.join(__dirname, '../dist/index.html'));
+            win.loadFile(getBootEntry());
 
             win.webContents.on('before-input-event', (_event, input) => {
               if (input.key === 'F11' && input.type === 'keyDown') {
@@ -110,6 +122,26 @@ jobs:
             });
           }
 
+          // Local Offline OTA System Updater
+          ipcMain.handle('skegar:system-update', async () => {
+            const zipUrl = `https://github.com{REPO_SLUG}/releases/download/latest-ota/skegar-ota-update.zip`;
+            const tmpZip = path.join(os.tmpdir(), 'skegar-ota.zip');
+            const stageDir = path.join(app.getPath('userData'), 'skegar-ota-stage');
+
+            const dl = await runCmd(`curl -fSL "${zipUrl}" -o "${tmpZip}"`);
+            if (!dl.ok) return { ok: false, error: 'Update unreachable (offline or no update published).' };
+
+            fs.rmSync(stageDir, { recursive: true, force: true });
+            fs.mkdirSync(stageDir, { recursive: true });
+            const uz = await runCmd(`unzip -qo "${tmpZip}" -d "${stageDir}"`);
+            if (!uz.ok) return { ok: false, error: 'Failed to unpack system update.' };
+
+            fs.rmSync(OTA_DIR, { recursive: true, force: true });
+            fs.renameSync(stageDir, OTA_DIR);
+            return { ok: true };
+          });
+
+          // Wi-Fi Hardware Bridge (nmcli)
           ipcMain.handle('skegar:wifi-state', async () => {
             const radio = await runCmd('nmcli radio wifi');
             const enabled = radio.stdout === 'enabled';
@@ -164,6 +196,7 @@ jobs:
             await runCmd(`nmcli connection delete "${safeSsid}"`);
           });
 
+          // Battery Telemetry
           ipcMain.handle('skegar:battery', () => {
             try {
               const base = '/sys/class/power_supply';
@@ -178,12 +211,14 @@ jobs:
             }
           });
 
+          // System Power Controls
           ipcMain.on('skegar:power', (_e, action) => {
             if (action === 'shutdown') exec('systemctl poweroff');
             else if (action === 'reboot') exec('systemctl reboot');
             else if (action === 'sleep') exec('systemctl suspend');
           });
 
+          // Real Home Directory Listing for Stash
           ipcMain.handle('skegar:fs-list', () => {
             try {
               const home = os.homedir();
@@ -223,6 +258,7 @@ jobs:
           contextBridge.exposeInMainWorld('skegarHardware', {
             isNativeLinux: true,
             platform: 'linux-x64',
+            installUpdate: () => ipcRenderer.invoke('skegar:system-update'),
             wifi: {
               getState: () => ipcRenderer.invoke('skegar:wifi-state'),
               setRadio: enabled => ipcRenderer.invoke('skegar:wifi-radio', enabled),
@@ -262,6 +298,22 @@ jobs:
 
           npm install --save-dev --no-audit --no-fund electron electron-builder
           npx electron-builder --linux AppImage --publish never
+          cd ..
+
+      - name: Package OTA Update Bundle
+        run: |
+          cd dist
+          zip -rq ../skegar-ota-update.zip .
+          cd ..
+
+      - name: Publish OTA Update Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest-ota
+          name: SkEGAR OS System Update
+          files: skegar-ota-update.zip
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Upload SkEGAR Linux OS AppImage
         uses: actions/upload-artifact@v4
