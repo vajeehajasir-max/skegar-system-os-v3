@@ -299,21 +299,27 @@ jobs:
           npx electron-builder --linux AppImage --publish never
           cd ..
 
-      - name: Publish OTA System Update to ota-updates Branch
+      - name: Publish OTA System Update via GitHub Contents API
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           cd dist
           zip -rq ../skegar-ota-update.zip .
           cd ..
-          mkdir ota-repo && cd ota-repo
-          git init --object-format=sha256
-          git config user.name "SkEGAR Build Bot"
-          git config user.email "bot@skegar.one"
-          cp ../skegar-ota-update.zip .
-          git add skegar-ota-update.zip
-          git commit -m "OTA update ${{ github.sha }}"
-          git branch -M ota-updates
-          git push --force "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com{{ github.repository }}.git" ota-updates
-          cd ..
+          B64_CONTENT=$(base64 -w 0 skegar-ota-update.zip)
+          SHA=$(curl -s -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "${{ github.api_url }}/repos/${{ github.repository }}/contents/public/skegar-ota-update.zip" | jq -r '.sha // empty')
+          if [ -n "$SHA" ]; then
+            JSON_PAYLOAD=$(jq -n --arg msg "Update OTA bundle [skip ci]" --arg content "$B64_CONTENT" --arg sha "$SHA" '{message: $msg, content: $content, sha: $sha}')
+          else
+            JSON_PAYLOAD=$(jq -n --arg msg "Publish OTA bundle [skip ci]" --arg content "$B64_CONTENT" '{message: $msg, content: $content}')
+          fi
+          echo "$JSON_PAYLOAD" | curl -fSL -X PUT \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "${{ github.api_url }}/repos/${{ github.repository }}/contents/public/skegar-ota-update.zip" \
+            -d @-
 
       - name: Upload SkEGAR Linux OS AppImage
         uses: actions/upload-artifact@v4
