@@ -19,8 +19,24 @@ jobs:
 
       - name: Build SkEGAR Web Core
         run: |
-          npm install --no-audit --no-fund
-          npm run build
+          if [ ! -f index.html ]; then
+            cat << 'HTML' > index.html
+          <!doctype html>
+          <html lang="en">
+            <head>
+              <meta charset="UTF-8" />
+              <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+              <title>SkEGAR SYSTEM</title>
+            </head>
+            <body>
+              <div id="root"></div>
+              <script type="module" src="/src/main.tsx"></script>
+            </body>
+          </html>
+          HTML
+          fi
+          npm install --legacy-peer-deps --no-audit --no-fund
+          npx vite build --base=./
 
       - name: Package Standalone Linux OS AppImage
         run: |
@@ -62,7 +78,6 @@ jobs:
               callback(allowed.includes(permission));
             });
 
-            // Boots 100% offline from bundled SkEGAR build
             win.loadFile(path.join(__dirname, '../dist/index.html'));
 
             win.webContents.on('before-input-event', (_event, input) => {
@@ -75,7 +90,6 @@ jobs:
             });
           }
 
-          // Wi-Fi Hardware Bridge (nmcli)
           ipcMain.handle('skegar:wifi-state', async () => {
             const radio = await runCmd('nmcli radio wifi');
             const enabled = radio.stdout === 'enabled';
@@ -130,7 +144,6 @@ jobs:
             await runCmd(`nmcli connection delete "${safeSsid}"`);
           });
 
-          // Battery Telemetry
           ipcMain.handle('skegar:battery', () => {
             try {
               const base = '/sys/class/power_supply';
@@ -145,14 +158,12 @@ jobs:
             }
           });
 
-          // System Power Controls (Shutdown, Reboot, Suspend)
           ipcMain.on('skegar:power', (_e, action) => {
             if (action === 'shutdown') exec('systemctl poweroff');
             else if (action === 'reboot') exec('systemctl reboot');
             else if (action === 'sleep') exec('systemctl suspend');
           });
 
-          // Real Home Directory Listing for Stash
           ipcMain.handle('skegar:fs-list', () => {
             try {
               const home = os.homedir();
@@ -175,7 +186,6 @@ jobs:
             }
           });
 
-          // Launch Native Linux Apps
           ipcMain.on('skegar:launch-app', (_event, payload) => {
             const cmd = payload?.linuxCmd || `xdg-open "${payload?.url || ''}"`;
             exec(cmd, () => {});
