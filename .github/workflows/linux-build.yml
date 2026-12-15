@@ -49,10 +49,19 @@ jobs:
           npm install --legacy-peer-deps --no-audit --no-fund
           npx vite build --base=./
 
-      - name: Package Standalone Linux OS AppImage
+      - name: Package Self-Contained Linux OS AppImage
         run: |
-          mkdir -p linux-app/electron
+          sudo apt-get update && sudo apt-get install -y libnss3 libasound2t64 libgbm1
+          mkdir -p linux-app/electron linux-app/bundled-libs
           cp -r dist linux-app/dist
+          cp -L /usr/lib/x86_64-linux-gnu/libnss3.so* linux-app/bundled-libs/
+          cp -L /usr/lib/x86_64-linux-gnu/libnssutil3.so* linux-app/bundled-libs/
+          cp -L /usr/lib/x86_64-linux-gnu/libsmime3.so* linux-app/bundled-libs/
+          cp -L /usr/lib/x86_64-linux-gnu/libssl3.so* linux-app/bundled-libs/
+          cp -L /usr/lib/x86_64-linux-gnu/libnspr4.so* linux-app/bundled-libs/
+          cp -L /usr/lib/x86_64-linux-gnu/libplc4.so* linux-app/bundled-libs/
+          cp -L /usr/lib/x86_64-linux-gnu/libplds4.so* linux-app/bundled-libs/
+          cp -L /usr/lib/x86_64-linux-gnu/libasound.so.2* linux-app/bundled-libs/
 
           cat << 'EOF' > linux-app/electron/main.cjs
           const { app, BrowserWindow, ipcMain, session } = require('electron');
@@ -240,6 +249,9 @@ jobs:
               "appId": "one.skegar.system",
               "productName": "SkEGAR-SYSTEM",
               "files": ["electron/**/*", "dist/**/*", "package.json"],
+              "extraResources": [
+                { "from": "bundled-libs", "to": "bundled-libs" }
+              ],
               "linux": {
                 "target": ["AppImage"],
                 "category": "System"
