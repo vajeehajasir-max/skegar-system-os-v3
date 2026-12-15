@@ -33,6 +33,7 @@ function getHardwareBridge() {
       skegarHardware?: {
         isNativeLinux?: boolean;
         wifi?: SkegarWifiBridge;
+        installUpdate?: (sourceUrlOrPath?: string) => Promise<{ ok: boolean; error?: string }>;
       };
     }
   ).skegarHardware;
@@ -79,6 +80,7 @@ export function Console() {
   const [printMsg, setPrintMsg] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
   const [upToDate, setUpToDate] = useState(false);
+  const [updateMsg, setUpdateMsg] = useState<string | null>(null);
 
   const hw = getHardwareBridge();
   const nativeWifi = hw?.wifi;
@@ -113,6 +115,51 @@ export function Console() {
       localStorage.setItem(WIFI_STORAGE_KEY, JSON.stringify(networks));
     } catch {}
   }, [networks]);
+
+  const handleSystemUpdate = async (customSource?: string) => {
+    setChecking(true);
+    setUpdateMsg(null);
+    sound.click();
+
+    try {
+      if (hw?.installUpdate) {
+        const res = await hw.installUpdate(customSource);
+        setChecking(false);
+        if (res.ok) {
+          setUpToDate(true);
+          setUpdateMsg('System update installed! Rebooting SkEGAR OS shell...');
+          sound.pop();
+          pushNotif({
+            app: 'Console',
+            title: 'SkEGAR OS Updated',
+            body: 'System update unpacked offline. Reloading shell...',
+          });
+          setTimeout(() => location.reload(), 1200);
+          return { ok: true, msg: 'System update installed! Reloading SkEGAR OS...' };
+        } else {
+          setUpToDate(false);
+          const errText = res.error || 'Place skegar-ota-update.zip in Downloads and tap Install.';
+          setUpdateMsg(errText);
+          sound.clack();
+          return { ok: false, msg: errText };
+        }
+      } else {
+        await new Promise(r => setTimeout(r, 900));
+        setChecking(false);
+        setUpToDate(true);
+        const infoText = 'Running Web/Preview Core — latest cloud build active.';
+        setUpdateMsg(infoText);
+        sound.pop();
+        return { ok: true, msg: infoText };
+      }
+    } catch (e: unknown) {
+      setChecking(false);
+      const errMsg = e instanceof Error ? e.message : 'Unable to apply system update.';
+      setUpdateMsg(errMsg);
+      sound.clack();
+      return { ok: false, msg: errMsg };
+    }
+  };
 
   const refreshWifi = async () => {
     setScanningWifi(true);
@@ -231,8 +278,8 @@ export function Console() {
 
   const [cmd, setCmd] = useState('');
   const [logs, setLogs] = useState<string[]>([
-    'SkEGAR OS Kernel v1.0.26 (tty1) — Connected to Stash VFS, Wi-Fi Stack & App Launcher',
-    'Type "help" for available commands (ls, cat, touch, rm, wifi, open, sysinfo, clear).',
+    'SkEGAR OS Kernel v1.0.26 (tty1) — Connected to Stash VFS, Wi-Fi Stack & OTA Updater',
+    'Type "help" for available commands (ls, cat, touch, rm, wifi, update, open, sysinfo, clear).',
   ]);
   const termEndRef = useRef<HTMLDivElement>(null);
 
@@ -252,12 +299,19 @@ export function Console() {
           '  touch <filename>    Create a new file in Stash',
           '  rm <filename>       Move a Stash file to Trash',
           '  wifi <on|off|scan>  Control Wi-Fi radio or scan nearby networks',
+          '  update [url|path]   Install offline skegar-ota-update.zip from Downloads',
           '  open <app>          Launch app (shutter, imagery, cutline, rendre, rotary, stash, ping, depot)',
           '  mode <tablet|desk>  Morph hardware mode',
           '  sysinfo             Show live OS, network, and storage telemetry',
           '  clear               Clear terminal output',
         );
         break;
+      case 'update': {
+        nextLogs.push('Installing SkEGAR SYSTEM OS update...');
+        const res = await handleSystemUpdate(argStr || undefined);
+        nextLogs.push(res.msg);
+        break;
+      }
       case 'wifi': {
         const sub = argStr.toLowerCase();
         if (sub === 'on') {
@@ -442,7 +496,7 @@ export function Console() {
         <div className="flex items-center justify-between pb-2.5 mb-2.5 border-b border-white/10 text-[11px] text-white/50">
           <span>skegar-sh · Live VFS, Wi-Fi & Process Shell</span>
           <div className="flex gap-1.5">
-            {['ls', 'wifi scan', 'sysinfo', 'clear'].map(quick => (
+            {['ls', 'wifi scan', 'update', 'sysinfo', 'clear'].map(quick => (
               <button
                 key={quick}
                 onClick={() => void runCommand(quick)}
@@ -467,7 +521,7 @@ export function Console() {
             value={cmd}
             onChange={e => setCmd(e.target.value)}
             onKeyDown={e => e.key === 'Enter' && void runCommand(cmd)}
-            placeholder="Enter command (e.g. wifi scan, ls, touch plan.md, open rendre)..."
+            placeholder="Enter command (e.g. update, wifi scan, ls, touch plan.md)..."
             className="flex-1 bg-transparent text-white outline-none"
           />
         </div>
@@ -733,11 +787,20 @@ export function Console() {
           <Row label="Active Stash Files"><span className="text-sm text-white/60">{files.filter(f => f.folder !== 'trash').length} items</span></Row>
         </Group>
         <Group title="Software Update">
-          <Row label="SkEGAR OS">
-            <button onClick={() => { setChecking(true); setTimeout(() => { setChecking(false); setUpToDate(true); sound.pop(); }, 1000); }} className="text-xs bg-crimson text-white rounded-full px-3 py-1">
-              {checking ? 'Checking…' : upToDate ? 'Up to date' : 'Check'}
+          <Row label="SkEGAR OS (Offline OTA)">
+            <button
+              onClick={() => void handleSystemUpdate()}
+              disabled={checking}
+              className="text-xs bg-crimson disabled:opacity-50 text-white rounded-full px-3.5 py-1.5 font-medium"
+            >
+              {checking ? 'Installing…' : upToDate ? 'Up to date' : 'Install Update'}
             </button>
           </Row>
+          {updateMsg && (
+            <div className={`px-4 py-2.5 text-[11px] border-t border-white/5 ${upToDate ? 'text-emerald-400' : 'text-amber-300'}`}>
+              {updateMsg}
+            </div>
+          )}
         </Group>
         <Group title="Actions">
           <Row label="Replay Boot Animation"><button onClick={() => location.reload()} className="text-xs bg-crimson text-white rounded-full px-3 py-1 flex items-center gap-1"><RefreshCw size={10} /> Replay</button></Row>
