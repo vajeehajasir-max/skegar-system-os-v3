@@ -77,6 +77,7 @@ jobs:
 
           const OTA_DIR = path.join(app.getPath('userData'), 'skegar-ota-current');
           const FACTORY_INDEX = path.join(__dirname, '../dist/index.html');
+          const HAS_WSL_INTEROP = fs.existsSync('/mnt/c/Windows/System32/cmd.exe');
 
           function getBootEntry() {
             const otaIndex = path.join(OTA_DIR, 'index.html');
@@ -123,7 +124,7 @@ jobs:
             });
           }
 
-          // Local Offline OTA System Updater (supports direct ZIP URL or local Downloads bundle)
+          // Local Offline OTA System Updater
           ipcMain.handle('skegar:system-update', async (_e, sourceUrlOrPath) => {
             const tmpZip = path.join(os.tmpdir(), 'skegar-ota.zip');
             const stageDir = path.join(app.getPath('userData'), 'skegar-ota-stage');
@@ -149,7 +150,55 @@ jobs:
             return { ok: true };
           });
 
+          // Native Wi-Fi Hardware Bridge (WSL2 -> Windows netsh.exe OR Linux nmcli)
           ipcMain.handle('skegar:wifi-state', async () => {
+            if (HAS_WSL_INTEROP) {
+              const ifaceRes = await runCmd('/mnt/c/Windows/System32/netsh.exe wlan show interfaces');
+              const out = ifaceRes.stdout;
+              if (/Software Off|Hardware Off/i.test(out)) return { enabled: false, networks: [] };
+
+              const ssidMatch = out.match(/^\s*SSID\s*:\s*(.+)$/m);
+              const sigMatch = out.match(/^\s*Signal\s*:\s*(\d+)%/m);
+              const connectedSsid = ssidMatch ? ssidMatch[1].trim() : '';
+              const connectedSig = sigMatch ? Number(sigMatch[1]) : 90;
+
+              const profRes = await runCmd('/mnt/c/Windows/System32/netsh.exe wlan show profiles');
+              const savedSet = new Set(
+                [...profRes.stdout.matchAll(/All User Profile\s*:\s*(.+)/g)].map(m => m[1].trim())
+              );
+
+              const netRes = await runCmd('/mnt/c/Windows/System32/netsh.exe wlan show networks mode=bssid');
+              const seen = new Set();
+              const networks = [];
+
+              if (connectedSsid) {
+                seen.add(connectedSsid);
+                networks.push({
+                  ssid: connectedSsid,
+                  signal: connectedSig,
+                  secured: true,
+                  connected: true,
+                  saved: true,
+                  autoJoin: true,
+                });
+              }
+
+              for (const m of netRes.stdout.matchAll(/^SSID \d+\s*:\s*(.+)$/gm)) {
+                const ssid = m[1].trim();
+                if (!ssid || seen.has(ssid)) continue;
+                seen.add(ssid);
+                networks.push({
+                  ssid,
+                  signal: 78,
+                  secured: true,
+                  connected: false,
+                  saved: savedSet.has(ssid),
+                  autoJoin: savedSet.has(ssid),
+                });
+              }
+              return { enabled: true, networks };
+            }
+
             const radio = await runCmd('nmcli radio wifi');
             const enabled = radio.stdout === 'enabled';
             if (!enabled) return { enabled: false, networks: [] };
@@ -182,28 +231,56 @@ jobs:
           });
 
           ipcMain.handle('skegar:wifi-radio', async (_e, enabled) => {
+            if (HAS_WSL_INTEROP) {
+              await runCmd(`/mnt/c/Windows/System32/netsh.exe interface set interface "Wi-Fi" ${enabled ? 'enabled' : 'disabled'}`);
+              return enabled;
+            }
             await runCmd(`nmcli radio wifi ${enabled ? 'on' : 'off'}`);
             return enabled;
           });
 
-          ipcMain.handle('skegar:wifi-connect', async (_e, { ssid, password }) => {
+          ipcMain.handle('skegar:wifi-connect', async (_e, { ssid }) => {
+            if (HAS_WSL_INTEROP) {
+              const safeSsid = ssid.replace(/"/g, '');
+              const res = await runCmd(`/mnt/c/Windows/System32/netsh.exe wlan connect name="${safeSsid}"`);
+              return res.ok ? { ok: true } : { ok: false, error: 'Connect new SSIDs in host Wi-Fi or join saved profiles.' };
+            }
             const safeSsid = ssid.replace(/"/g, '\\"');
-            const passFlag = password ? ` password "${password.replace(/"/g, '\\"')}"` : '';
-            const res = await runCmd(`nmcli dev wifi connect "${safeSsid}"${passFlag}`);
+            const res = await runCmd(`nmcli dev wifi connect "${safeSsid}"`);
             return res.ok ? { ok: true } : { ok: false, error: res.stderr || 'Failed to connect' };
           });
 
           ipcMain.handle('skegar:wifi-autojoin', async (_e, { ssid, autoJoin }) => {
+            if (HAS_WSL_INTEROP) {
+              const safeSsid = ssid.replace(/"/g, '');
+              await runCmd(`/mnt/c/Windows/System32/netsh.exe wlan set profileparameter name="${safeSsid}" connectionmode=${autoJoin ? 'auto' : 'manual'}`);
+              return;
+            }
             const safeSsid = ssid.replace(/"/g, '\\"');
             await runCmd(`nmcli connection modify "${safeSsid}" connection.autoconnect ${autoJoin ? 'yes' : 'no'}`);
           });
 
           ipcMain.handle('skegar:wifi-forget', async (_e, ssid) => {
+            if (HAS_WSL_INTEROP) {
+              const safeSsid = ssid.replace(/"/g, '');
+              await runCmd(`/mnt/c/Windows/System32/netsh.exe wlan delete profile name="${safeSsid}"`);
+              return;
+            }
             const safeSsid = ssid.replace(/"/g, '\\"');
             await runCmd(`nmcli connection delete "${safeSsid}"`);
           });
 
-          ipcMain.handle('skegar:battery', () => {
+          // Live Battery Telemetry (WSL2 -> Windows WMI OR Linux /sys/class/power_supply)
+          ipcMain.handle('skegar:battery', async () => {
+            if (HAS_WSL_INTEROP) {
+              const res = await runCmd('/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe -NoProfile -Command "$b=Get-CimInstance Win32_Battery; if($b){Write-Output \\"$($b.EstimatedChargeRemaining)|$($b.BatteryStatus)\\"}"');
+              const [lvlStr, stStr] = res.stdout.split('|');
+              const level = Number(lvlStr);
+              if (!Number.isNaN(level) && level > 0) {
+                return { level, charging: ['2', '6', '7', '8', '9'].includes((stStr || '').trim()) };
+              }
+              return null;
+            }
             try {
               const base = '/sys/class/power_supply';
               const entries = fs.readdirSync(base);
@@ -217,19 +294,28 @@ jobs:
             }
           });
 
+          // Real Hardware Power Controls (Shutdown, Reboot, Sleep, or Fallback to Windows Explorer)
           ipcMain.on('skegar:power', (_e, action) => {
+            if (HAS_WSL_INTEROP) {
+              if (action === 'shutdown') exec('/mnt/c/Windows/System32/shutdown.exe /s /t 0');
+              else if (action === 'reboot') exec('/mnt/c/Windows/System32/shutdown.exe /r /t 0');
+              else if (action === 'sleep') exec('/mnt/c/Windows/System32/rundll32.exe powrprof.dll,SetSuspendState 0,1,0');
+              else if (action === 'explorer') exec('/mnt/c/Windows/explorer.exe');
+              return;
+            }
             if (action === 'shutdown') exec('systemctl poweroff');
             else if (action === 'reboot') exec('systemctl reboot');
             else if (action === 'sleep') exec('systemctl suspend');
           });
 
+          // Real Host Home Directory Listing for Stash
           ipcMain.handle('skegar:fs-list', () => {
             try {
-              const home = os.homedir();
+              const baseHome = fs.existsSync('/mnt/c/Users/USER') ? '/mnt/c/Users/USER' : os.homedir();
               const dirs = ['Documents', 'Pictures', 'Downloads'];
               const results = [];
               for (const d of dirs) {
-                const fullDir = path.join(home, d);
+                const fullDir = path.join(baseHome, d);
                 if (!fs.existsSync(fullDir)) continue;
                 for (const name of fs.readdirSync(fullDir).slice(0, 25)) {
                   const p = path.join(fullDir, name);
@@ -246,6 +332,10 @@ jobs:
           });
 
           ipcMain.on('skegar:launch-app', (_event, payload) => {
+            if (HAS_WSL_INTEROP && payload?.winCmd) {
+              exec(`/mnt/c/Windows/System32/cmd.exe /c start "" ${payload.winCmd}`, () => {});
+              return;
+            }
             const cmd = payload?.linuxCmd || `xdg-open "${payload?.url || ''}"`;
             exec(cmd, () => {});
           });
