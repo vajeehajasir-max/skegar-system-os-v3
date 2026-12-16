@@ -21,6 +21,10 @@ body {
   -webkit-user-select: none;
 }
 
+html, body, *, *::before, *::after {
+  cursor: none !important;
+}
+
 input, textarea, [contenteditable] {
   user-select: text;
   -webkit-user-select: text;
@@ -142,3 +146,40 @@ img { -webkit-user-drag: none; }
   100% { transform: none; opacity: 1; }
 }
 .fade-up { animation: fadeUp 0.34s var(--spring-snappy) both; }
+
+/* Custom SkEGAR Spatial Cursor Animations */
+@keyframes skegarSpiralClick {
+  0% {
+    transform: scale(1) rotate(0deg);
+    opacity: 1;
+  }
+  30% {
+    transform: scale(0) rotate(-180deg);
+    opacity: 0;
+  }
+  74% {
+    transform: scale(1.26) rotate(220deg);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1) rotate(360deg);
+    opacity: 1;
+  }
+}
+
+@keyframes skegarCursorOrbit {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.skegar-cursor-spiral-click {
+  animation: skegarSpiralClick 240ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.skegar-cursor-orbit {
+  animation: skegarCursorOrbit 750ms linear infinite;
+}
