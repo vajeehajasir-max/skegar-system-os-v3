@@ -150,7 +150,31 @@ jobs:
             return { ok: true };
           });
 
-          // Native Wi-Fi Hardware Bridge (WSL2 -> Windows netsh.exe OR Linux nmcli)
+          // Real Linux Store Installer (Ubuntu APT & Snap)
+          ipcMain.handle('skegar:linux-store-install', async (_e, { pkg, useSnap }) => {
+            const safePkg = String(pkg || '').replace(/[^a-zA-Z0-9._+-]/g, '');
+            if (!safePkg) return { ok: false, error: 'Invalid package name.' };
+
+            await runCmd('grep -q 8.8.8.8 /etc/resolv.conf || echo "nameserver 8.8.8.8" | sudo -n tee /etc/resolv.conf >/dev/null');
+
+            const installCmd = useSnap
+              ? `sudo -n snap install ${safePkg}`
+              : `sudo -n DEBIAN_FRONTEND=noninteractive apt-get update && sudo -n DEBIAN_FRONTEND=noninteractive apt-get install -y ${safePkg}`;
+
+            const res = await runCmd(installCmd);
+            if (!res.ok) {
+              return { ok: false, error: res.stderr || `Failed to install ${safePkg}. Run the passwordless sudo setup in Ubuntu once.` };
+            }
+            return { ok: true };
+          });
+
+          ipcMain.handle('skegar:linux-store-check', async (_e, binName) => {
+            const safeBin = String(binName || '').replace(/[^a-zA-Z0-9._+-]/g, '');
+            const res = await runCmd(`command -v ${safeBin}`);
+            return res.ok && Boolean(res.stdout);
+          });
+
+          // Native Wi-Fi Hardware Bridge
           ipcMain.handle('skegar:wifi-state', async () => {
             if (HAS_WSL_INTEROP) {
               const ifaceRes = await runCmd('/mnt/c/Windows/System32/netsh.exe wlan show interfaces');
@@ -270,7 +294,6 @@ jobs:
             await runCmd(`nmcli connection delete "${safeSsid}"`);
           });
 
-          // Live Battery Telemetry (WSL2 -> Windows WMI OR Linux /sys/class/power_supply)
           ipcMain.handle('skegar:battery', async () => {
             if (HAS_WSL_INTEROP) {
               const res = await runCmd('/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe -NoProfile -Command "$b=Get-CimInstance Win32_Battery; if($b){Write-Output \\"$($b.EstimatedChargeRemaining)|$($b.BatteryStatus)\\"}"');
@@ -294,7 +317,6 @@ jobs:
             }
           });
 
-          // Real Hardware Power Controls (Shutdown, Reboot, Sleep, or Fallback to Windows Explorer)
           ipcMain.on('skegar:power', (_e, action) => {
             if (HAS_WSL_INTEROP) {
               if (action === 'shutdown') exec('/mnt/c/Windows/System32/shutdown.exe /s /t 0');
@@ -308,7 +330,6 @@ jobs:
             else if (action === 'sleep') exec('systemctl suspend');
           });
 
-          // Real Host Home Directory Listing for Stash
           ipcMain.handle('skegar:fs-list', () => {
             try {
               const baseHome = fs.existsSync('/mnt/c/Users/USER') ? '/mnt/c/Users/USER' : os.homedir();
@@ -353,6 +374,8 @@ jobs:
             isNativeLinux: true,
             platform: 'linux-x64',
             installUpdate: sourceUrlOrPath => ipcRenderer.invoke('skegar:system-update', sourceUrlOrPath),
+            installLinuxApp: (pkg, useSnap = false) => ipcRenderer.invoke('skegar:linux-store-install', { pkg, useSnap }),
+            checkLinuxApp: binName => ipcRenderer.invoke('skegar:linux-store-check', binName),
             wifi: {
               getState: () => ipcRenderer.invoke('skegar:wifi-state'),
               setRadio: enabled => ipcRenderer.invoke('skegar:wifi-radio', enabled),
