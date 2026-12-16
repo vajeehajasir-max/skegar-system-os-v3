@@ -13,6 +13,7 @@ import { WindowFrame, Taskbar } from './shell/WindowManager';
 import { StatusBar } from './shell/ControlCenter';
 import { Wallpaper } from './shell/Wallpaper';
 import { WelcomeScreen } from './shell/WelcomeScreen';
+import { SkegarCursor } from './shell/SkegarCursor';
 import { getActiveSession } from './os/firebase';
 import { sound } from './os/sound';
 import type { AppId } from './os/types';
@@ -31,44 +32,44 @@ const REAL_APPS: Record<
   string,
   { name: string; publisher: string; url: string; linuxCmd?: string; embeddable?: boolean }
 > = {
-  youtube: { name: 'YouTube', publisher: 'Google LLC', url: 'https://youtube.com', linuxCmd: 'google-chrome --app=https://youtube.com' },
-  chrome: { name: 'Google Chrome', publisher: 'Google LLC', url: 'https://google.com', linuxCmd: 'google-chrome' },
-  drive: { name: 'Google Drive', publisher: 'Google LLC', url: 'https://google.com', linuxCmd: 'google-chrome --app=https://google.com' },
-  gmail: { name: 'Gmail', publisher: 'Google LLC', url: 'https://google.com', linuxCmd: 'google-chrome --app=https://google.com' },
-  docs: { name: 'Google Docs', publisher: 'Google LLC', url: 'https://google.com', linuxCmd: 'google-chrome --app=https://google.com' },
-  maps: { name: 'Google Maps', publisher: 'Google LLC', url: 'https://google.com', linuxCmd: 'google-chrome --app=https://google.com' },
-  earth: { name: 'Google Earth', publisher: 'Google LLC', url: 'https://google.com', linuxCmd: 'google-chrome --app=https://google.com' },
-  word: { name: 'Microsoft Word', publisher: 'Microsoft Corporation', url: 'https://office.com', linuxCmd: 'google-chrome --app=https://office.com' },
-  excel: { name: 'Microsoft Excel', publisher: 'Microsoft Corporation', url: 'https://office.com', linuxCmd: 'google-chrome --app=https://office.com' },
-  powerpoint: { name: 'Microsoft PowerPoint', publisher: 'Microsoft Corporation', url: 'https://office.com', linuxCmd: 'google-chrome --app=https://office.com' },
-  onenote: { name: 'OneNote', publisher: 'Microsoft Corporation', url: 'https://onenote.com', linuxCmd: 'google-chrome --app=https://onenote.com' },
-  teams: { name: 'Microsoft Teams', publisher: 'Microsoft Corporation', url: 'https://microsoft.com', linuxCmd: 'teams-for-linux' },
-  outlook: { name: 'Outlook', publisher: 'Microsoft Corporation', url: 'https://live.com', linuxCmd: 'google-chrome --app=https://live.com' },
-  onedrive: { name: 'OneDrive', publisher: 'Microsoft Corporation', url: 'https://live.com', linuxCmd: 'google-chrome --app=https://live.com' },
-  instagram: { name: 'Instagram', publisher: 'Meta Platforms, Inc.', url: 'https://instagram.com', linuxCmd: 'google-chrome --app=https://instagram.com' },
-  whatsapp: { name: 'WhatsApp', publisher: 'Meta Platforms, Inc.', url: 'https://whatsapp.com', linuxCmd: 'google-chrome --app=https://whatsapp.com' },
-  threads: { name: 'Threads', publisher: 'Meta Platforms, Inc.', url: 'https://threads.net', linuxCmd: 'google-chrome --app=https://threads.net' },
-  messenger: { name: 'Messenger', publisher: 'Meta Platforms, Inc.', url: 'https://messenger.com', linuxCmd: 'google-chrome --app=https://messenger.com' },
-  x: { name: 'X', publisher: 'X Corp.', url: 'https://x.com', linuxCmd: 'google-chrome --app=https://x.com' },
-  discord: { name: 'Discord', publisher: 'Discord Inc.', url: 'https://discord.com', linuxCmd: 'discord' },
-  reddit: { name: 'Reddit', publisher: 'Reddit, Inc.', url: 'https://reddit.com', linuxCmd: 'google-chrome --app=https://reddit.com' },
-  tiktok: { name: 'TikTok', publisher: 'ByteDance', url: 'https://tiktok.com', linuxCmd: 'google-chrome --app=https://tiktok.com' },
-  snapchat: { name: 'Snapchat', publisher: 'Snap Inc.', url: 'https://snapchat.com', linuxCmd: 'google-chrome --app=https://snapchat.com' },
-  telegram: { name: 'Telegram', publisher: 'Telegram FZ-LLC', url: 'https://telegram.org', linuxCmd: 'telegram-desktop' },
-  blender: { name: 'Blender', publisher: 'Blender Foundation', url: 'https://blender.org', linuxCmd: 'blender' },
-  unreal: { name: 'Unreal Engine 5', publisher: 'Epic Games, Inc.', url: 'https://unrealengine.com', linuxCmd: 'UnrealEditor' },
-  photoshop: { name: 'Photoshop / Photopea Live', publisher: 'Adobe / Photopea', url: 'https://photopea.com', linuxCmd: 'photopea', embeddable: true },
-  premiere: { name: 'Adobe Premiere Pro', publisher: 'Adobe Inc.', url: 'https://adobe.com', linuxCmd: 'kdenlive' },
-  figma: { name: 'Figma', publisher: 'Figma, Inc.', url: 'https://figma.com', linuxCmd: 'figma-linux' },
-  procreate: { name: 'Excalidraw Studio', publisher: 'Excalidraw', url: 'https://excalidraw.com', linuxCmd: 'krita', embeddable: true },
-  obs: { name: 'OBS Studio', publisher: 'OBS Project', url: 'https://obsproject.com', linuxCmd: 'obs' },
-  spotify: { name: 'Spotify', publisher: 'Spotify AB', url: 'https://spotify.com', linuxCmd: 'spotify' },
-  netflix: { name: 'Netflix', publisher: 'Netflix, Inc.', url: 'https://netflix.com', linuxCmd: 'google-chrome --app=https://netflix.com' },
-  disney: { name: 'Disney+', publisher: 'Disney', url: 'https://disneyplus.com', linuxCmd: 'google-chrome --app=https://disneyplus.com' },
-  twitch: { name: 'Twitch', publisher: 'Twitch Interactive', url: 'https://twitch.tv', linuxCmd: 'google-chrome --app=https://twitch.tv' },
-  steam: { name: 'Steam', publisher: 'Valve Corporation', url: 'https://steampowered.com', linuxCmd: 'steam' },
-  roblox: { name: 'Roblox', publisher: 'Roblox Corporation', url: 'https://roblox.com', linuxCmd: 'sober' },
-  epic: { name: 'Epic Games Store', publisher: 'Epic Games, Inc.', url: 'https://epicgames.com', linuxCmd: 'heroic' },
+  youtube: { name: 'YouTube', publisher: 'Google LLC', url: 'https://youtube.com', linuxCmd: 'DISPLAY=:0 firefox https://youtube.com &' },
+  chrome: { name: 'Google Chrome', publisher: 'Google LLC', url: 'https://google.com', linuxCmd: 'DISPLAY=:0 google-chrome &' },
+  drive: { name: 'Google Drive', publisher: 'Google LLC', url: 'https://google.com', linuxCmd: 'DISPLAY=:0 firefox https://google.com &' },
+  gmail: { name: 'Gmail', publisher: 'Google LLC', url: 'https://google.com', linuxCmd: 'DISPLAY=:0 firefox https://google.com &' },
+  docs: { name: 'Google Docs', publisher: 'Google LLC', url: 'https://google.com', linuxCmd: 'DISPLAY=:0 firefox https://google.com &' },
+  maps: { name: 'Google Maps', publisher: 'Google LLC', url: 'https://google.com', linuxCmd: 'DISPLAY=:0 firefox https://google.com &' },
+  earth: { name: 'Google Earth', publisher: 'Google LLC', url: 'https://google.com', linuxCmd: 'DISPLAY=:0 firefox https://google.com &' },
+  word: { name: 'Microsoft Word', publisher: 'Microsoft Corporation', url: 'https://office.com', linuxCmd: 'DISPLAY=:0 firefox https://office.com &' },
+  excel: { name: 'Microsoft Excel', publisher: 'Microsoft Corporation', url: 'https://office.com', linuxCmd: 'DISPLAY=:0 firefox https://office.com &' },
+  powerpoint: { name: 'Microsoft PowerPoint', publisher: 'Microsoft Corporation', url: 'https://office.com', linuxCmd: 'DISPLAY=:0 firefox https://office.com &' },
+  onenote: { name: 'OneNote', publisher: 'Microsoft Corporation', url: 'https://onenote.com', linuxCmd: 'DISPLAY=:0 firefox https://onenote.com &' },
+  teams: { name: 'Microsoft Teams', publisher: 'Microsoft Corporation', url: 'https://microsoft.com', linuxCmd: 'DISPLAY=:0 teams-for-linux &' },
+  outlook: { name: 'Outlook', publisher: 'Microsoft Corporation', url: 'https://live.com', linuxCmd: 'DISPLAY=:0 firefox https://live.com &' },
+  onedrive: { name: 'OneDrive', publisher: 'Microsoft Corporation', url: 'https://live.com', linuxCmd: 'DISPLAY=:0 firefox https://live.com &' },
+  instagram: { name: 'Instagram', publisher: 'Meta Platforms, Inc.', url: 'https://instagram.com', linuxCmd: 'DISPLAY=:0 firefox https://instagram.com &' },
+  whatsapp: { name: 'WhatsApp', publisher: 'Meta Platforms, Inc.', url: 'https://whatsapp.com', linuxCmd: 'DISPLAY=:0 firefox https://whatsapp.com &' },
+  threads: { name: 'Threads', publisher: 'Meta Platforms, Inc.', url: 'https://threads.net', linuxCmd: 'DISPLAY=:0 firefox https://threads.net &' },
+  messenger: { name: 'Messenger', publisher: 'Meta Platforms, Inc.', url: 'https://messenger.com', linuxCmd: 'DISPLAY=:0 firefox https://messenger.com &' },
+  x: { name: 'X', publisher: 'X Corp.', url: 'https://x.com', linuxCmd: 'DISPLAY=:0 firefox https://x.com &' },
+  discord: { name: 'Discord', publisher: 'Discord Inc.', url: 'https://discord.com', linuxCmd: 'DISPLAY=:0 discord &' },
+  reddit: { name: 'Reddit', publisher: 'Reddit, Inc.', url: 'https://reddit.com', linuxCmd: 'DISPLAY=:0 firefox https://reddit.com &' },
+  tiktok: { name: 'TikTok', publisher: 'ByteDance', url: 'https://tiktok.com', linuxCmd: 'DISPLAY=:0 firefox https://tiktok.com &' },
+  snapchat: { name: 'Snapchat', publisher: 'Snap Inc.', url: 'https://snapchat.com', linuxCmd: 'DISPLAY=:0 firefox https://snapchat.com &' },
+  telegram: { name: 'Telegram', publisher: 'Telegram FZ-LLC', url: 'https://telegram.org', linuxCmd: 'DISPLAY=:0 telegram-desktop &' },
+  blender: { name: 'Blender', publisher: 'Blender Foundation', url: 'https://blender.org', linuxCmd: 'DISPLAY=:0 blender &' },
+  unreal: { name: 'Unreal Engine 5', publisher: 'Epic Games, Inc.', url: 'https://unrealengine.com', linuxCmd: 'DISPLAY=:0 UnrealEditor &' },
+  photoshop: { name: 'Photoshop / Photopea Live', publisher: 'Adobe / Photopea', url: 'https://photopea.com', linuxCmd: 'DISPLAY=:0 gimp &', embeddable: true },
+  premiere: { name: 'Adobe Premiere Pro', publisher: 'Adobe Inc.', url: 'https://adobe.com', linuxCmd: 'DISPLAY=:0 kdenlive &' },
+  figma: { name: 'Figma', publisher: 'Figma, Inc.', url: 'https://figma.com', linuxCmd: 'DISPLAY=:0 firefox https://figma.com &' },
+  procreate: { name: 'Excalidraw Studio', publisher: 'Excalidraw', url: 'https://excalidraw.com', linuxCmd: 'DISPLAY=:0 krita &', embeddable: true },
+  obs: { name: 'OBS Studio', publisher: 'OBS Project', url: 'https://obsproject.com', linuxCmd: 'DISPLAY=:0 obs &' },
+  spotify: { name: 'Spotify', publisher: 'Spotify AB', url: 'https://spotify.com', linuxCmd: 'DISPLAY=:0 firefox https://spotify.com &' },
+  netflix: { name: 'Netflix', publisher: 'Netflix, Inc.', url: 'https://netflix.com', linuxCmd: 'DISPLAY=:0 firefox https://netflix.com &' },
+  disney: { name: 'Disney+', publisher: 'Disney', url: 'https://disneyplus.com', linuxCmd: 'DISPLAY=:0 firefox https://disneyplus.com &' },
+  twitch: { name: 'Twitch', publisher: 'Twitch Interactive', url: 'https://twitch.tv', linuxCmd: 'DISPLAY=:0 firefox https://twitch.tv &' },
+  steam: { name: 'Steam', publisher: 'Valve Corporation', url: 'https://steampowered.com', linuxCmd: 'DISPLAY=:0 steam &' },
+  roblox: { name: 'Roblox', publisher: 'Roblox Corporation', url: 'https://roblox.com', linuxCmd: 'DISPLAY=:0 sober &' },
+  epic: { name: 'Epic Games Store', publisher: 'Epic Games, Inc.', url: 'https://epicgames.com', linuxCmd: 'DISPLAY=:0 heroic &' },
 };
 
 declare global {
@@ -86,11 +87,9 @@ function RealThirdPartyLauncher({ id }: { id: string }) {
     name: cat?.name || id.charAt(0).toUpperCase() + id.slice(1),
     publisher: cat?.publisher || 'Official Publisher',
     url: `https://google.com{encodeURIComponent(cat?.name || id)}`,
-    linuxCmd: id.toLowerCase(),
+    linuxCmd: `DISPLAY=:0 ${id.toLowerCase()} &`,
     embeddable: false,
   };
-
-  const isNativeHardware = Boolean(window.skegarHardware?.isNativeLinux);
 
   const launchRealApp = () => {
     const session = getActiveSession();
@@ -106,7 +105,7 @@ function RealThirdPartyLauncher({ id }: { id: string }) {
     window.open(finalUrl, '_blank', 'noopener,noreferrer');
   };
 
-  if (spec.embeddable || isNativeHardware) {
+  if (spec.embeddable) {
     return (
       <div className="w-full h-full flex flex-col bg-[#0A0A0E]">
         <div className="h-9 px-3 bg-white/[0.04] border-b border-white/10 flex items-center justify-between text-xs text-white/70">
@@ -136,7 +135,7 @@ function RealThirdPartyLauncher({ id }: { id: string }) {
     <div className="w-full h-full bg-gradient-to-b from-[#121218] via-[#0A0A0E] to-[#050507] text-white flex flex-col items-center justify-center p-6 text-center">
       <div className="max-w-md w-full rounded-3xl glass p-6 sm:p-8 shadow-2xl space-y-5 spring-pop">
         <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-[11px] font-semibold tracking-wide uppercase">
-          <ShieldCheck className="w-3.5 h-3.5" /> Official App • Zero Mockups
+          <ShieldCheck className="w-3.5 h-3.5" /> Official App • Native Window
         </div>
 
         <div>
@@ -145,8 +144,8 @@ function RealThirdPartyLauncher({ id }: { id: string }) {
         </div>
 
         <p className="text-xs sm:text-sm text-white/70 leading-relaxed">
-          Safari and Edge block third-party sites from embedding inside a browser frame, so SkEGAR launches the{' '}
-          <span className="text-white font-semibold">real official {spec.name} app</span> directly without fake clones.
+          {spec.name} blocks embedded web frames, so SkEGAR launches the{' '}
+          <span className="text-white font-semibold">real official {spec.name} window</span> directly on your OS display.
         </p>
 
         <button
@@ -237,7 +236,6 @@ function SkegarShell() {
     setOpenApp(id);
   };
 
-  // Smooth fly-back-into-icon animation when returning Home in Tablet Mode
   const dismissToHome = (appId: string) => {
     sound.click();
     setClosingApp(appId);
@@ -323,7 +321,7 @@ function SkegarShell() {
           <StatusBar onOpenSwitcher={() => setSwitcherOpen(true)} />
           <HomeScreen onLaunchApp={handleLaunchApp} dimmed={tabletAppVisible || switcherOpen} />
 
-          {/* Tablet Fullscreen Active App with True Icon-Origin Morph & 1:1 Swipe Gesture */}
+          {/* Tablet Fullscreen Active App */}
           {mode === 'tablet' && recentApps.map(appId => {
             const isClosing = closingApp === appId;
             const isActive = (openApp === appId && !switcherOpen) || isClosing;
@@ -351,7 +349,6 @@ function SkegarShell() {
               >
                 <div className="flex-1 min-h-0 overflow-y-auto">{renderAppContent(appId)}</div>
 
-                {/* Interactive 1:1 Swipe-Up Home Gesture Bar */}
                 <div
                   style={{ touchAction: 'none' }}
                   onPointerDown={e => {
@@ -381,7 +378,7 @@ function SkegarShell() {
                       setSwitcherOpen(true);
                     }
                   }}
-                  className="fixed bottom-0 inset-x-0 h-9 z-[5200] flex items-center justify-center gap-3 cursor-grab active:cursor-grabbing"
+                  className="fixed bottom-0 inset-x-0 h-9 z-[5200] flex items-center justify-center gap-3"
                 >
                   <div className="w-36 h-1.5 rounded-full bg-white/75 hover:bg-white hover:scale-x-105 transition-transform shadow" />
                   {recentApps.length > 0 && (
@@ -443,7 +440,7 @@ function SkegarShell() {
                         setOpenApp(appId);
                         setSwitcherOpen(false);
                       }}
-                      className="spring-pop shrink-0 w-60 sm:w-72 h-80 rounded-3xl glass p-4 flex flex-col justify-between cursor-pointer hover:scale-[1.03] hover:border-[#FF1E42] transition-all shadow-2xl"
+                      className="spring-pop shrink-0 w-60 sm:w-72 h-80 rounded-3xl glass p-4 flex flex-col justify-between hover:scale-[1.03] hover:border-[#FF1E42] transition-all shadow-2xl"
                     >
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-2.5">
@@ -451,6 +448,7 @@ function SkegarShell() {
                           <span className="text-sm font-bold text-white">{titleFor(appId)}</span>
                         </div>
                         <button
+                          data-cursor="close"
                           onClick={e => {
                             e.stopPropagation();
                             sound.clack();
@@ -536,6 +534,7 @@ export default function App() {
   return (
     <OSProvider>
       <SkegarShell />
+      <SkegarCursor />
     </OSProvider>
   );
 }
